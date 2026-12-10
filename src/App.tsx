@@ -5,6 +5,7 @@ import {
   Bell,
   CalendarCheck2,
   CheckCircle2,
+  Cloud,
   Database,
   FileSpreadsheet,
   Fingerprint,
@@ -40,6 +41,7 @@ import { ReportsLibraryScreen } from './feature/reports/ReportsLibraryScreen';
 import { AccountStatementScreen } from './feature/statement/AccountStatementScreen';
 import { SettingsModal } from './feature/settings/SettingsModal';
 import { BackupRestoreModal } from './feature/backup/BackupRestoreModal';
+import { BackupScreen } from './feature/backup/BackupScreen';
 import { RemindersModal } from './feature/reminders/RemindersModal';
 import { GlobalSearchModal } from './feature/search/GlobalSearchModal';
 
@@ -180,7 +182,7 @@ const WaffiShell: React.FC = () => {
     { id: 'finance', label: s.nav.finance, icon: <Wallet className="w-4 h-4" /> },
   ];
 
-  // Secondary Modules: Account Types, Reports Library, and Official Account Statement
+  // Secondary Modules: Account Types, Reports Library, Official Account Statement, and Cloud Backup
   const secondaryNavItems: Array<{
     id: AppDestination;
     label: string;
@@ -200,6 +202,11 @@ const WaffiShell: React.FC = () => {
       id: 'account_statement',
       label: s.nav.accountStatement,
       icon: <FileSpreadsheet className="w-4 h-4" />,
+    },
+    {
+      id: 'backup',
+      label: s.common.backup,
+      icon: <Cloud className="w-4 h-4" />,
     },
   ];
 
@@ -222,6 +229,8 @@ const WaffiShell: React.FC = () => {
         return <FinanceScreen />;
       case 'reports':
         return <ReportsLibraryScreen />;
+      case 'backup':
+        return <BackupScreen />;
       case 'account_statement':
         return <AccountStatementScreen />;
       default:
@@ -315,11 +324,19 @@ const WaffiShell: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setSideMenuOpen(false);
-                      setActiveOverlay('backup');
+                      setActiveTab('backup');
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    className={`w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition-colors cursor-pointer ${
+                      activeTab === 'backup'
+                        ? 'bg-[#0B3D2E] text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
                   >
-                    <Database className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />
+                    <Cloud
+                      className={`w-4 h-4 ${
+                        activeTab === 'backup' ? 'text-[#C9A227]' : 'text-[#0B3D2E] dark:text-[#C9A227]'
+                      }`}
+                    />
                     <span>{s.common.backup}</span>
                   </button>
 
@@ -415,10 +432,12 @@ const WaffiShell: React.FC = () => {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => setActiveOverlay('backup')}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface"
+              onClick={() => setActiveTab('backup')}
+              className={`min-h-[36px] px-2.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer glass-6d-base ${
+                activeTab === 'backup' ? 'glass-6d-primary' : 'glass-6d-surface'
+              }`}
             >
-              <Database className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
+              <Cloud className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
               <span className="truncate">{s.common.backup}</span>
             </button>
             <button

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppDestination,
   AppSettingsEntity,
@@ -16,6 +16,14 @@ import {
   SettingsRepository,
 } from '../data/repository/repositories';
 import { LedgerUseCases } from '../domain/usecase/useCases';
+import {
+  getAccessToken,
+  getAccountEncryptionSecret,
+  getCurrentGoogleProfile,
+  loadAccountBackupMeta,
+  saveAccountBackupMeta,
+  uploadEncryptedBackupToDrive,
+} from '../core/backup/googleDriveBackupService';
 
 export interface ToastMessage {
   id: string;
@@ -128,6 +136,86 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       useCases: new LedgerUseCases(singletonDb),
     };
   }, []);
+
+  const isAutoBackingUpRef = useRef(false);
+  const initialMountRef = useRef(true);
+
+  // Silent background automatic backup to Google Drive when online and user consented
+  useEffect(() => {
+    if (initialMountRef.current) {
+      initialMountRef.current = false;
+      return;
+    }
+
+    const runSilentAutoBackupIfNeeded = async (triggerType: 'CHANGE' | 'SCHEDULE') => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (isAutoBackingUpRef.current) return;
+
+      const profile = getCurrentGoogleProfile();
+      const token = getAccessToken();
+      if (!profile || !token) return;
+
+      const meta = loadAccountBackupMeta(profile.uid);
+      if (!meta.userConsentedAutoBackup || meta.autoBackupFrequency === 'OFF') return;
+
+      const nowMs = Date.now();
+      const lastMs = meta.lastBackupAt ? new Date(meta.lastBackupAt).getTime() : 0;
+      const elapsedMs = lastMs > 0 ? nowMs - lastMs : Number.POSITIVE_INFINITY;
+
+      let shouldBackup = false;
+      if (meta.autoBackupFrequency === 'ON_CHANGE' && triggerType === 'CHANGE') {
+        // Avoid spamming more than once every 15 seconds on rapid edits
+        shouldBackup = elapsedMs > 15_000;
+      } else if (meta.autoBackupFrequency === 'DAILY') {
+        shouldBackup = elapsedMs >= 24 * 60 * 60 * 1000;
+      } else if (meta.autoBackupFrequency === 'WEEKLY') {
+        shouldBackup = elapsedMs >= 7 * 24 * 60 * 60 * 1000;
+      }
+
+      if (!shouldBackup) return;
+
+      try {
+        isAutoBackingUpRef.current = true;
+        const payload = services.useCases.createBackupPayload(true);
+        const secret = getAccountEncryptionSecret(profile.uid);
+        const encryptedEnvelope = await services.useCases.encryptBackupPayload(payload, secret);
+        const encryptedJsonString = JSON.stringify(encryptedEnvelope);
+        const dateStamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const fileName = `waffi-auto-backup-${dateStamp}.db.json`;
+
+        const uploaded = await uploadEncryptedBackupToDrive({
+          encryptedJsonString,
+          fileName,
+        });
+
+        saveAccountBackupMeta(profile.uid, {
+          lastBackupAt: uploaded.createdTime,
+          lastBackupSizeBytes: uploaded.sizeBytes,
+          lastBackupStatus: 'SUCCESS',
+          lastBackupError: undefined,
+          lastBackupFileName: fileName,
+        });
+      } catch {
+        // Silent in background so as not to disturb the user
+      } finally {
+        isAutoBackingUpRef.current = false;
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      void runSilentAutoBackupIfNeeded('CHANGE');
+    }, 3500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    snapshot.accounts,
+    snapshot.ledger_transactions,
+    snapshot.debt_receipts,
+    snapshot.cash_accounts,
+    snapshot.payment_promises,
+    snapshot.app_settings,
+    services.useCases,
+  ]);
 
   const showToast = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;

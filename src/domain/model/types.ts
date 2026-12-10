@@ -87,6 +87,7 @@ export type AppDestination =
   | 'collections'
   | 'finance'
   | 'reports'
+  | 'backup'
   | 'debt_receipt'
   | 'account_statement';
 
