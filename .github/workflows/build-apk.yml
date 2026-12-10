@@ -24,7 +24,7 @@ jobs:
       - name: Prepare Gradle Wrapper if needed & chmod +x gradlew
         run: |
           if [ ! -f "gradlew" ]; then
-            npm install
+            npm install --legacy-peer-deps
             npm run build
             npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
             npx cap add android
