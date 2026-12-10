@@ -18,38 +18,43 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
 
-      - name: Install Dependencies and Build Web App
+      - name: Install Project Dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Install Capacitor Packages
+        run: npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+
+      - name: Verify Capacitor Android Directory
         run: |
-          npm install --legacy-peer-deps
+          if [ ! -d "node_modules/@capacitor/android/capacitor" ]; then
+            echo "ERROR: node_modules/@capacitor/android/capacitor does not exist! Stopping build."
+            exit 1
+          fi
+          ls -la node_modules/@capacitor/android/capacitor
+
+      - name: Build Web App & Sync Android Platform
+        run: |
           npm run build
-
-      - name: Install Capacitor and Setup Android Platform
-        run: |
-          npm install --legacy-peer-deps --no-save @capacitor/core @capacitor/cli @capacitor/android
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
+          npx cap add android || echo "android already exists"
           npx cap sync android
+          ls -la android/
 
-      - name: Configure Debug Signing for Release Build if needed
+      - name: Configure Signing for Release APK if not set
         run: |
-          if [ -f "android/app/build.gradle" ] && ! grep -q "signingConfig signingConfigs.debug" android/app/build.gradle; then
-            sed -i 's/buildTypes {/buildTypes {\n        release {\n            signingConfig signingConfigs.debug\n        }/' android/app/build.gradle
+          if [ -f "android/app/build.gradle" ] && ! grep -q "signingConfig" android/app/build.gradle; then
+            sed -i '/release {/a \            signingConfig signingConfigs.debug' android/app/build.gradle
           fi
 
-      - name: Build Release APK via Capacitor Android Gradle
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace --info
+      - name: Build Release APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --stacktrace
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
