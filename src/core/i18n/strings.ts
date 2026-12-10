@@ -17,9 +17,11 @@ export interface AppStrings {
   nav: {
     home: string;
     accounts: string;
+    accountTypes: string;
     transactions: string;
     collections: string;
     finance: string;
+    reports: string;
     debtReceipt: string;
     accountStatement: string;
   };
@@ -79,9 +81,11 @@ export const STRINGS: Record<Language, AppStrings> = {
     nav: {
       home: 'الرئيسية',
       accounts: 'الحسابات',
+      accountTypes: 'أنواع الحسابات',
       transactions: 'العمليات',
       collections: 'التحصيل',
       finance: 'المالية',
+      reports: 'مكتبة التقارير',
       debtReceipt: 'سند دين / استلام دين',
       accountStatement: 'كشف الحساب',
     },
@@ -95,8 +99,8 @@ export const STRINGS: Record<Language, AppStrings> = {
       cancel: 'إلغاء',
       edit: 'تعديل',
       delete: 'حذف',
-      archive: 'توقيف / تعطيل',
-      unarchive: 'إعادة تفعيل',
+      archive: 'توقيف',
+      unarchive: 'تفعيل',
       confirm: 'تأكيد',
       close: 'إغلاق',
       all: 'الكل',
@@ -119,6 +123,8 @@ export const STRINGS: Record<Language, AppStrings> = {
     accountTypes: {
       [AccountType.CUSTOMER]: 'عميل',
       [AccountType.SUPPLIER]: 'مورد',
+      [AccountType.EXPENSE_ACCOUNT]: 'مصروفات',
+      [AccountType.REVENUE_ACCOUNT]: 'إيرادات',
       [AccountType.GENERAL]: 'عام',
       [AccountType.PERSONAL]: 'شخصي',
     },
@@ -170,9 +176,11 @@ export const STRINGS: Record<Language, AppStrings> = {
     nav: {
       home: 'Home',
       accounts: 'Accounts',
+      accountTypes: 'Account Types',
       transactions: 'Operations',
       collections: 'Collections',
       finance: 'Finance',
+      reports: 'Reports Library',
       debtReceipt: 'Debt Receipt',
       accountStatement: 'Account Statement',
     },
@@ -186,8 +194,8 @@ export const STRINGS: Record<Language, AppStrings> = {
       cancel: 'Cancel',
       edit: 'Edit',
       delete: 'Delete',
-      archive: 'Disable',
-      unarchive: 'Re-enable',
+      archive: 'Stop',
+      unarchive: 'Enable',
       confirm: 'Confirm',
       close: 'Close',
       all: 'All',
@@ -210,6 +218,8 @@ export const STRINGS: Record<Language, AppStrings> = {
     accountTypes: {
       [AccountType.CUSTOMER]: 'Customer',
       [AccountType.SUPPLIER]: 'Supplier',
+      [AccountType.EXPENSE_ACCOUNT]: 'Expenses',
+      [AccountType.REVENUE_ACCOUNT]: 'Revenues',
       [AccountType.GENERAL]: 'General',
       [AccountType.PERSONAL]: 'Personal',
     },

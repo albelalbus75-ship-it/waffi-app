@@ -130,8 +130,8 @@ export const AccountsScreen: React.FC = () => {
       ALL: base.length,
       [AccountType.CUSTOMER]: base.filter((i) => i.account.type === AccountType.CUSTOMER).length,
       [AccountType.SUPPLIER]: base.filter((i) => i.account.type === AccountType.SUPPLIER).length,
-      [AccountType.GENERAL]: base.filter((i) => i.account.type === AccountType.GENERAL).length,
-      [AccountType.PERSONAL]: base.filter((i) => i.account.type === AccountType.PERSONAL).length,
+      [AccountType.EXPENSE_ACCOUNT]: base.filter((i) => i.account.type === AccountType.EXPENSE_ACCOUNT).length,
+      [AccountType.REVENUE_ACCOUNT]: base.filter((i) => i.account.type === AccountType.REVENUE_ACCOUNT).length,
     };
   }, [summaries, showArchived]);
 
@@ -200,7 +200,7 @@ export const AccountsScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Account Type Filter Chips + Show Archived Toggle */}
+        {/* Account Type Filter Chips (4 Categories) + Show Stopped Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <FilterChipRow
             selected={selectedType}
@@ -218,14 +218,14 @@ export const AccountsScreen: React.FC = () => {
                 count: typeCounts[AccountType.SUPPLIER],
               },
               {
-                value: AccountType.GENERAL,
-                label: s.accountTypes[AccountType.GENERAL],
-                count: typeCounts[AccountType.GENERAL],
+                value: AccountType.EXPENSE_ACCOUNT,
+                label: s.accountTypes[AccountType.EXPENSE_ACCOUNT],
+                count: typeCounts[AccountType.EXPENSE_ACCOUNT],
               },
               {
-                value: AccountType.PERSONAL,
-                label: s.accountTypes[AccountType.PERSONAL],
-                count: typeCounts[AccountType.PERSONAL],
+                value: AccountType.REVENUE_ACCOUNT,
+                label: s.accountTypes[AccountType.REVENUE_ACCOUNT],
+                count: typeCounts[AccountType.REVENUE_ACCOUNT],
               },
             ]}
           />
@@ -237,7 +237,7 @@ export const AccountsScreen: React.FC = () => {
               onChange={(e) => setShowArchived(e.target.checked)}
               className="w-4 h-4 rounded accent-blue-700"
             />
-            <span>{isAr ? 'عرض الموقوفة / المعطّلة' : 'Show Disabled'}</span>
+            <span>{isAr ? 'عرض الموقوفة' : 'Show Stopped'}</span>
           </label>
         </div>
       </AppCard>
@@ -306,7 +306,11 @@ export const AccountsScreen: React.FC = () => {
                   <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-1.5">
                     <span>{s.accountTypes[account.type]}</span>
                     <span>·</span>
-                    <span className="font-num font-medium">{account.currency}</span>
+                    <span className="font-num font-medium">
+                      {account.enabledCurrencies && account.enabledCurrencies.length > 0
+                        ? account.enabledCurrencies.join(' / ')
+                        : account.currency}
+                    </span>
                     {account.phone && (
                       <>
                         <span>·</span>
@@ -411,11 +415,11 @@ export const AccountsScreen: React.FC = () => {
                             showToast(
                               account.archived
                                 ? isAr
-                                  ? 'تم إعادة تفعيل الحساب'
-                                  : 'Account re-enabled'
+                                  ? 'تم تفعيل الحساب'
+                                  : 'Account enabled'
                                 : isAr
-                                ? 'تم توقيف / تعطيل الحساب مع الاحتفاظ بسجل حركاته'
-                                : 'Account disabled while preserving ledger history',
+                                ? 'تم توقيف الحساب'
+                                : 'Account stopped',
                               'info'
                             );
                           }}
@@ -437,9 +441,7 @@ export const AccountsScreen: React.FC = () => {
                             onClick={() => {
                               setOpenMenuId(null);
                               showToast(
-                                isAr
-                                  ? 'لا يمكن حذف حساب عليه حركات مالية؛ يُسمح فقط بتوقيف أو تعطيل الحساب.'
-                                  : 'Accounts with transactions cannot be deleted; disable the account instead.',
+                                isAr ? 'توقيف' : 'Stop only',
                                 'error'
                               );
                             }}
@@ -447,7 +449,7 @@ export const AccountsScreen: React.FC = () => {
                           >
                             <Lock className="w-3.5 h-3.5 shrink-0" />
                             <span>
-                              {isAr ? 'الحذف غير مسموح (عليه حركات)' : 'Delete locked (has activity)'}
+                              {isAr ? 'توقيف' : 'Stop only'}
                             </span>
                           </button>
                         ) : (

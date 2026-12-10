@@ -2,16 +2,20 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Calendar,
   Edit3,
   Paperclip,
   Plus,
   ReceiptText,
+  RotateCcw,
   Scale,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import {
   Currency,
   Language,
+  LedgerTransactionEntity,
   TransactionDirection,
   TransactionType,
 } from '../../domain/model/types';
@@ -37,6 +41,7 @@ import {
   SearchBar,
   StatusChip,
 } from '../../core/designsystem/components';
+import { TransactionVoucherModal } from '../../core/voucher/TransactionVoucherModal';
 import { useLedger } from '../../state/LedgerContext';
 
 export const TransactionsScreen: React.FC = () => {
@@ -57,6 +62,7 @@ export const TransactionsScreen: React.FC = () => {
   const [selectedCurrency, setSelectedCurrency] = useState<'ALL' | Currency>('ALL');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [selectedVoucher, setSelectedVoucher] = useState<LedgerTransactionEntity | null>(null);
 
   const accountMap = useMemo(
     () => new Map(snapshot.accounts.map((a) => [a.id, a])),
@@ -230,21 +236,47 @@ export const TransactionsScreen: React.FC = () => {
             </select>
           </div>
 
-          <div className="md:col-span-4 grid grid-cols-2 gap-2">
-            <input
-              type="date"
-              aria-label={isAr ? 'من تاريخ' : 'From date'}
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="w-full min-h-[44px] px-2.5 text-xs font-num bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200"
-            />
-            <input
-              type="date"
-              aria-label={isAr ? 'إلى تاريخ' : 'To date'}
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="w-full min-h-[44px] px-2.5 text-xs font-num bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200"
-            />
+          <div className="md:col-span-4 flex items-center gap-1.5 flex-wrap">
+            <div className="flex-1 flex items-center gap-1.5 min-h-[44px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-500">
+                {isAr ? 'من' : 'From'}
+              </span>
+              <input
+                type="date"
+                dir="ltr"
+                aria-label={isAr ? 'من تاريخ' : 'From date'}
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="w-full text-xs font-num bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none"
+              />
+            </div>
+            <div className="flex-1 flex items-center gap-1.5 min-h-[44px] bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5">
+              <span className="text-[11px] font-bold text-slate-500">
+                {isAr ? 'إلى' : 'To'}
+              </span>
+              <input
+                type="date"
+                dir="ltr"
+                aria-label={isAr ? 'إلى تاريخ' : 'To date'}
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="w-full text-xs font-num bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none"
+              />
+            </div>
+            {(fromDate || toDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFromDate('');
+                  setToDate('');
+                }}
+                title={isAr ? 'مسح التاريخ' : 'Reset dates'}
+                className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -304,7 +336,9 @@ export const TransactionsScreen: React.FC = () => {
             return (
               <div
                 key={tx.id}
-                className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                onClick={() => setSelectedVoucher(tx)}
+                title={isAr ? 'انقر لعرض السند ومشاركته كصورة' : 'Click to view & share voucher image'}
+                className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -336,7 +370,10 @@ export const TransactionsScreen: React.FC = () => {
                         <span className="text-slate-300 dark:text-slate-700">·</span>
                         <button
                           type="button"
-                          onClick={() => openAccountDetails(acc.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openAccountDetails(acc.id);
+                          }}
                           className="text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer truncate max-w-[200px]"
                         >
                           {acc.name}
@@ -359,7 +396,7 @@ export const TransactionsScreen: React.FC = () => {
                   </div>
 
                   <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
-                    <span className="font-num">{formatDateTimeDisplay(tx.occurredAt, lang)}</span>
+                    <span className="font-num" dir="ltr">{formatDateTimeDisplay(tx.occurredAt, lang)}</span>
                     {cashAcc && tx.type !== TransactionType.TRANSFER && (
                       <>
                         <span>·</span>
@@ -375,7 +412,7 @@ export const TransactionsScreen: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <AmountText
                     amountMinor={tx.amountMinor}
                     currency={tx.currency}
@@ -385,12 +422,21 @@ export const TransactionsScreen: React.FC = () => {
                   />
 
                   <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedVoucher(tx)}
+                      aria-label={isAr ? 'مشاركة السند كصورة' : 'Share voucher as image'}
+                      title={isAr ? 'مشاركة السند كصورة' : 'Share voucher as image'}
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-[#0B3D2E] dark:text-[#C9A227] hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4" />
+                    </button>
                     {tx.type !== TransactionType.TRANSFER && (
                       <button
                         type="button"
                         onClick={() => openTransactionModal({ editTransactionId: tx.id })}
                         aria-label={s.common.edit}
-                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer"
+                        className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
@@ -407,7 +453,7 @@ export const TransactionsScreen: React.FC = () => {
                         );
                       }}
                       aria-label={s.common.delete}
-                      className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -418,6 +464,13 @@ export const TransactionsScreen: React.FC = () => {
           })}
         </div>
       )}
+
+      <TransactionVoucherModal
+        transaction={selectedVoucher}
+        account={selectedVoucher?.accountId ? accountMap.get(selectedVoucher.accountId) : undefined}
+        language={lang}
+        onClose={() => setSelectedVoucher(null)}
+      />
     </div>
   );
 };

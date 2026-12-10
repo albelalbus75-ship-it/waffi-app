@@ -3,6 +3,7 @@ import {
   AccountType,
   Currency,
   Language,
+  PRIMARY_ACCOUNT_TYPES,
   TransactionDirection,
 } from '../../domain/model/types';
 import {
@@ -13,6 +14,7 @@ import {
 import { getStrings } from '../../core/i18n/strings';
 import { AppButton, AppModal } from '../../core/designsystem/components';
 import { useLedger } from '../../state/LedgerContext';
+import { Check } from 'lucide-react';
 
 export const AccountFormModal: React.FC<{
   open: boolean;
@@ -32,6 +34,9 @@ export const AccountFormModal: React.FC<{
   const [phone, setPhone] = useState('');
   const [type, setType] = useState<AccountType>(AccountType.CUSTOMER);
   const [currency, setCurrency] = useState<Currency>(snapshot.app_settings.defaultCurrency);
+  const [enabledCurrencies, setEnabledCurrencies] = useState<Currency[]>([
+    snapshot.app_settings.defaultCurrency,
+  ]);
   const [openingBalance, setOpeningBalance] = useState('');
   const [openingDirection, setOpeningDirection] = useState<
     TransactionDirection.FOR_ME | TransactionDirection.ON_ME
@@ -48,6 +53,11 @@ export const AccountFormModal: React.FC<{
       setPhone(editingAccount.phone ?? '');
       setType(editingAccount.type);
       setCurrency(editingAccount.currency);
+      setEnabledCurrencies(
+        editingAccount.enabledCurrencies && editingAccount.enabledCurrencies.length > 0
+          ? editingAccount.enabledCurrencies
+          : [editingAccount.currency]
+      );
       setOpeningBalance('');
       setOpeningDirection(TransactionDirection.FOR_ME);
       setNotes(editingAccount.notes ?? '');
@@ -56,7 +66,9 @@ export const AccountFormModal: React.FC<{
       setName('');
       setPhone('');
       setType(AccountType.CUSTOMER);
-      setCurrency(snapshot.app_settings.defaultCurrency);
+      const defCurr = snapshot.app_settings.defaultCurrency;
+      setCurrency(defCurr);
+      setEnabledCurrencies([defCurr]);
       setOpeningBalance('');
       setOpeningDirection(TransactionDirection.FOR_ME);
       setNotes('');
@@ -64,6 +76,28 @@ export const AccountFormModal: React.FC<{
     }
     setErrors({});
   }, [open, editingAccount, snapshot.app_settings.defaultCurrency]);
+
+  const toggleCurrency = (c: Currency) => {
+    setEnabledCurrencies((prev) => {
+      const exists = prev.includes(c);
+      if (exists) {
+        if (prev.length === 1) return prev;
+        const next = prev.filter((item) => item !== c);
+        if (currency === c) {
+          setCurrency(next[0]);
+        }
+        return next;
+      } else {
+        return [...prev, c];
+      }
+    });
+  };
+
+  const selectAllCurrencies = () => {
+    setEnabledCurrencies([...ALL_CURRENCIES]);
+  };
+
+  const isAllCurrenciesSelected = enabledCurrencies.length === ALL_CURRENCIES.length;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +126,8 @@ export const AccountFormModal: React.FC<{
       return;
     }
 
+    const finalCurrencies = Array.from(new Set([currency, ...enabledCurrencies]));
+
     try {
       const saved = useCases.saveAccount({
         id: editingAccount?.id,
@@ -99,6 +135,7 @@ export const AccountFormModal: React.FC<{
         phone,
         type,
         currency,
+        enabledCurrencies: finalCurrencies,
         openingBalanceMinor: openingMinor,
         openingDirection,
         notes,
@@ -139,8 +176,8 @@ export const AccountFormModal: React.FC<{
       }
       subtitle={
         isAr
-          ? 'أضف عميلاً أو مورداً أو حساباً شخصياً لمتابعة المديونيات والسداد'
-          : 'Create a customer, supplier, general, or personal account'
+          ? 'صنّف الحساب إلى عملاء، موردين، مصروفات، أو إيرادات مع اختيار عملة واحدة أو كل العملات'
+          : 'Classify account into customer, supplier, expense, or revenue with multi-currency support'
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -161,7 +198,7 @@ export const AccountFormModal: React.FC<{
               setName(e.target.value);
               if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
             }}
-            placeholder={isAr ? 'مثال: محمد الأحمد أو شركة النور' : 'e.g. Mohammed Al-Ahmad'}
+            placeholder={isAr ? 'مثال: سليمان العتيبي أو شركة النور' : 'e.g. Sulaiman Al-Otaibi'}
             className={`w-full min-h-[44px] px-3.5 py-2 text-sm bg-white dark:bg-slate-950 border rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
               errors.name
                 ? 'border-red-500 dark:border-red-500'
@@ -173,13 +210,115 @@ export const AccountFormModal: React.FC<{
           )}
         </div>
 
-        {/* Phone Number (supports Arabic digits) */}
+        {/* Account Type Classification (4 Primary Categories: عملاء، موردين، مصروفات، إيرادات) */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+            {isAr ? 'تصنيف ونوع الحساب' : 'Account Category & Type'}
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {PRIMARY_ACCOUNT_TYPES.map((t) => {
+              const active = type === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => {
+                    setType(t);
+                    if (!editingAccount) {
+                      setOpeningDirection(
+                        t === AccountType.SUPPLIER || t === AccountType.EXPENSE_ACCOUNT
+                          ? TransactionDirection.ON_ME
+                          : TransactionDirection.FOR_ME
+                      );
+                    }
+                  }}
+                  className={`min-h-[40px] px-2.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#0B3D2E] text-white border-[#C9A227] shadow-xs'
+                      : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {s.accountTypes[t]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Multi-Currency Selector (Allow choosing one, multiple, or ALL currencies) */}
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {isAr ? 'عملات الحساب المتاحة (اختر عملة أو أكثر أو كل العملات)' : 'Enabled Account Currencies'}
+            </label>
+            <button
+              type="button"
+              onClick={selectAllCurrencies}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                isAllCurrenciesSelected
+                  ? 'bg-[#0B3D2E] text-[#C9A227]'
+                  : 'bg-white dark:bg-slate-900 text-[#0B3D2E] dark:text-[#C9A227] border border-slate-300 dark:border-slate-700'
+              }`}
+            >
+              {isAr ? 'كل العملات' : 'All Currencies'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {ALL_CURRENCIES.map((c) => {
+              const checked = enabledCurrencies.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => toggleCurrency(c)}
+                  className={`min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    checked
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-[#0B3D2E] dark:border-[#C9A227] text-[#0B3D2E] dark:text-emerald-300'
+                      : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-500'
+                  }`}
+                >
+                  {checked && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  <span>
+                    {c} ({isAr ? CURRENCY_CONFIGS[c].symbolAr : CURRENCY_CONFIGS[c].symbolEn})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {isAr ? 'العملة الأساسية الافتراضية:' : 'Primary Currency:'}
+            </span>
+            <select
+              id="acc-currency"
+              value={currency}
+              onChange={(e) => {
+                const nextCurr = e.target.value as Currency;
+                setCurrency(nextCurr);
+                if (!enabledCurrencies.includes(nextCurr)) {
+                  setEnabledCurrencies((prev) => [...prev, nextCurr]);
+                }
+              }}
+              className="px-2.5 py-1 text-xs font-bold bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+            >
+              {enabledCurrencies.map((c) => (
+                <option key={c} value={c}>
+                  {c} — {isAr ? CURRENCY_CONFIGS[c].nameAr : CURRENCY_CONFIGS[c].nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Phone Number */}
         <div>
           <label
             htmlFor="acc-phone"
             className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
           >
-            {isAr ? 'رقم الهاتف (اختياري — يدعم الأرقام العربية)' : 'Phone Number (Optional)'}
+            {isAr ? 'رقم الهاتف (اختياري)' : 'Phone Number (Optional)'}
           </label>
           <input
             id="acc-phone"
@@ -192,62 +331,7 @@ export const AccountFormModal: React.FC<{
           />
         </div>
 
-        {/* Account Type & Currency */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <div>
-            <label
-              htmlFor="acc-type"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-            >
-              {isAr ? 'نوع الحساب' : 'Account Type'}
-            </label>
-            <select
-              id="acc-type"
-              value={type}
-              onChange={(e) => {
-                const nextType = e.target.value as AccountType;
-                setType(nextType);
-                if (!editingAccount) {
-                  setOpeningDirection(
-                    nextType === AccountType.SUPPLIER
-                      ? TransactionDirection.ON_ME
-                      : TransactionDirection.FOR_ME
-                  );
-                }
-              }}
-              className="w-full min-h-[44px] px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              {Object.values(AccountType).map((t) => (
-                <option key={t} value={t}>
-                  {s.accountTypes[t]}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="acc-currency"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-            >
-              {s.common.currency}
-            </label>
-            <select
-              id="acc-currency"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as Currency)}
-              className="w-full min-h-[44px] px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              {ALL_CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {c} — {isAr ? CURRENCY_CONFIGS[c].nameAr : CURRENCY_CONFIGS[c].nameEn}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Optional Opening Balance (Create mode only — recorded in ledger as single source of truth) */}
+        {/* Optional Opening Balance (Create mode only) */}
         {!editingAccount && (
           <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-3">
             <label
@@ -318,35 +402,22 @@ export const AccountFormModal: React.FC<{
             rows={2}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder={isAr ? 'ملاحظات إضافية عن شروط السداد أو التواصل...' : 'Additional notes...'}
+            placeholder={isAr ? 'ملاحظات إضافية...' : 'Additional notes...'}
             className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
         </div>
 
-        {/* Disable / Suspend Option */}
-        <div className="space-y-1.5 pt-1">
-          <label className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+        {/* Shortened Stop/Disable Option: strictly "توقيف" */}
+        <div className="pt-1">
+          <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
               checked={archived}
               onChange={(e) => setArchived(e.target.checked)}
-              className="w-4 h-4 rounded accent-blue-700"
+              className="w-4 h-4 rounded accent-[#0B3D2E]"
             />
-            <span>
-              {isAr
-                ? 'توقيف / تعطيل الحساب (إيقافه وإخفاؤه من القائمة النشطة مع الاحتفاظ بسجل حركاته)'
-                : 'Disable / suspend account (hide from active list while preserving ledger history)'}
-            </span>
+            <span>{isAr ? 'توقيف' : 'Stop'}</span>
           </label>
-          {editingAccount &&
-            (snapshot.ledger_transactions.some((tx) => tx.accountId === editingAccount.id) ||
-              snapshot.debt_receipts.some((r) => r.linkedAccountId === editingAccount.id)) && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                {isAr
-                  ? 'ملاحظة: هذا الحساب عليه حركات مالية، لذلك لا يُسمح بحذفه ويمكن فقط توقيفه أو تعطيله.'
-                  : 'Note: This account has transactions, so it cannot be deleted — only disabled.'}
-              </p>
-            )}
         </div>
 
         {errors.general && (
@@ -367,3 +438,4 @@ export const AccountFormModal: React.FC<{
     </AppModal>
   );
 };
+

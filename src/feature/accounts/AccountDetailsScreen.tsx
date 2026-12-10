@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Ban,
+  Calendar,
   CalendarPlus,
   Check,
   Edit3,
@@ -14,12 +15,15 @@ import {
   PlusCircle,
   Receipt,
   RotateCcw,
+  Share2,
   Trash2,
   XCircle,
 } from 'lucide-react';
 import {
   AccountType,
+  Currency,
   Language,
+  LedgerTransactionEntity,
   PromiseStatus,
   TransactionDirection,
   TransactionType,
@@ -50,6 +54,7 @@ import {
   StatusChip,
 } from '../../core/designsystem/components';
 import { AccountStatementModal } from '../../core/pdf/statementGenerator';
+import { TransactionVoucherModal } from '../../core/voucher/TransactionVoucherModal';
 import { generateId } from '../../data/local/database';
 import { useLedger } from '../../state/LedgerContext';
 
@@ -83,6 +88,7 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
   const [promiseDueDate, setPromiseDueDate] = useState(today);
   const [promiseNote, setPromiseNote] = useState('');
   const [promiseError, setPromiseError] = useState('');
+  const [selectedVoucher, setSelectedVoucher] = useState<LedgerTransactionEntity | null>(null);
 
   const hasAnyRecordedMovements = useMemo(() => {
     const hasTx = snapshot.ledger_transactions.some((tx) => tx.accountId === accountId);
@@ -135,9 +141,14 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
   }
 
   const primaryBalance = balancesByCurrency[account.currency] ?? 0;
-  const secondaryCurrencies = Object.entries(balancesByCurrency).filter(
+  const secondaryCurrencies = (Object.entries(balancesByCurrency) as Array<[Currency, number]>).filter(
     ([curr, bal]) => curr !== account.currency && bal !== 0
   );
+
+  const enabledCurrList =
+    account.enabledCurrencies && account.enabledCurrencies.length > 0
+      ? account.enabledCurrencies
+      : [account.currency];
 
   const whatsappMessage = isAr
     ? `السلام عليكم ${account.name}، تذكير ودي بالرصيد الحالي (${formatMinorAmount(
@@ -189,23 +200,23 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
   };
 
   return (
-    <div className="space-y-5">
-      {/* Top Back & Edit Row */}
-      <div className="flex items-center justify-between gap-3">
+    <div className="space-y-4">
+      {/* Top Back & Compact Actions Row */}
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={closeAccountDetails}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 cursor-pointer min-h-[40px]"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 cursor-pointer min-h-[38px]"
         >
           {isAr ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
           <span>{s.nav.accounts}</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <AppButton
             size="sm"
             variant="outline"
-            icon={<Edit3 className="w-4 h-4" />}
+            icon={<Edit3 className="w-3.5 h-3.5" />}
             onClick={() => openAccountModal(account.id)}
           >
             {s.common.edit}
@@ -213,17 +224,17 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
           <AppButton
             size="sm"
             variant="ghost"
-            icon={account.archived ? <RotateCcw className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
+            icon={account.archived ? <RotateCcw className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
             onClick={() => {
               accountRepo.setArchived(account.id, !account.archived);
               showToast(
                 account.archived
                   ? isAr
-                    ? 'تم إعادة تفعيل الحساب'
-                    : 'Account re-enabled'
+                    ? 'تم تفعيل الحساب'
+                    : 'Account enabled'
                   : isAr
-                  ? 'تم توقيف / تعطيل الحساب مع الاحتفاظ بسجل حركاته'
-                  : 'Account disabled while preserving ledger history',
+                  ? 'تم توقيف الحساب'
+                  : 'Account stopped',
                 'info'
               );
             }}
@@ -236,125 +247,113 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
               type="button"
               onClick={() =>
                 showToast(
-                  isAr
-                    ? 'لا يمكن حذف حساب عليه حركات مالية؛ يمكنك توقيف أو تعطيل الحساب فقط.'
-                    : 'Accounts with transactions cannot be deleted; disable the account instead.',
+                  isAr ? 'توقيف' : 'Stop only',
                   'error'
                 )
               }
-              title={
-                isAr
-                  ? 'لا يمكن حذف حساب عليه حركات — استخدم توقيف / تعطيل'
-                  : 'Cannot delete an account with movements — use Disable'
-              }
-              className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-400 dark:text-slate-500 bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-not-allowed"
+              title={isAr ? 'توقيف' : 'Protected'}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-xl text-slate-400 dark:text-slate-500 bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-not-allowed"
             >
               <Lock className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {isAr ? 'محمي من الحذف' : 'Delete Protected'}
-              </span>
             </button>
           ) : (
-            <AppButton
-              size="sm"
-              variant="danger"
-              icon={<Trash2 className="w-4 h-4" />}
+            <button
+              type="button"
               onClick={() => setDeleteModalOpen(true)}
+              title={s.common.delete}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-xl text-red-600 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 border border-red-200 dark:border-red-900 cursor-pointer"
             >
-              {s.common.delete}
-            </AppButton>
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
       </div>
 
-      {/* Account Hero Balance Card */}
-      <AppCard className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div className="min-w-0">
+      {/* Condensed Account Header & Icon-Only Action Bar */}
+      <AppCard padding="sm" className="space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          {/* Left/Right: Compact Account Identity */}
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white truncate">
                 {account.name}
               </h1>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-[#0B3D2E] dark:text-[#C9A227] border border-[#0B3D2E]/20">
+                {s.accountTypes[account.type]}
+              </span>
+              <span className="text-[11px] font-bold font-num px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                {enabledCurrList.join(' / ')}
+              </span>
               {account.archived && <StatusChip status="ARCHIVED" language={lang} />}
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-2">
-              <span>{s.accountTypes[account.type]}</span>
-              <span>·</span>
-              <span className="font-num font-semibold">{account.currency}</span>
-              {account.phone && (
-                <>
-                  <span>·</span>
-                  <span dir="ltr" className="font-num">
+
+            {(account.phone || account.notes) && (
+              <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                {account.phone && (
+                  <span dir="ltr" className="font-num font-semibold text-slate-700 dark:text-slate-300">
                     {account.phone}
                   </span>
-                </>
-              )}
-            </div>
-            {account.notes && (
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-2">{account.notes}</p>
+                )}
+                {account.phone && account.notes && <span>·</span>}
+                {account.notes && <span className="truncate max-w-md">{account.notes}</span>}
+              </div>
             )}
           </div>
 
-          <div className="sm:text-end shrink-0">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+          {/* Compact Current Balance Display */}
+          <div className="text-end shrink-0 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2 rounded-xl border border-slate-200/70 dark:border-slate-700">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               {isAr ? 'الرصيد الحالي' : 'Current Balance'}
             </div>
             <AmountText
               amountMinor={primaryBalance}
               currency={account.currency}
               language={lang}
-              size="xl"
+              size="lg"
               showDirectionLabel
             />
             {secondaryCurrencies.length > 0 && (
-              <div className="mt-2 space-y-1">
+              <div className="mt-1 flex flex-wrap justify-end gap-2">
                 {secondaryCurrencies.map(([curr, bal]) => (
-                  <div key={curr} className="text-xs">
-                    <AmountText
-                      amountMinor={bal ?? 0}
-                      currency={curr as typeof account.currency}
-                      language={lang}
-                      size="sm"
-                      showDirectionLabel
-                    />
-                  </div>
+                  <AmountText
+                    key={curr}
+                    amountMinor={bal ?? 0}
+                    currency={curr}
+                    language={lang}
+                    size="sm"
+                    showDirectionLabel
+                  />
                 ))}
               </div>
             )}
           </div>
         </div>
 
-        {/* Disabled Account Banner */}
+        {/* Disabled Banner (Concise: توقيف) */}
         {account.archived && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs text-amber-900 dark:text-amber-200">
-            <div className="flex items-center gap-2">
-              <Ban className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>
-                {isAr
-                  ? 'هذا الحساب موقوف / معطّل حالياً مع الاحتفاظ بكامل سجل حركاته وكشف حسابه. أعد تفعيله لتسجيل حركات جديدة.'
-                  : 'This account is currently disabled while preserving all ledger history. Re-enable it to record new entries.'}
-              </span>
-            </div>
-            <AppButton
-              size="sm"
-              variant="outline"
-              icon={<RotateCcw className="w-3.5 h-3.5" />}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs text-amber-900 dark:text-amber-200">
+            <span className="font-bold">{isAr ? 'توقيف' : 'Stopped'}</span>
+            <button
+              type="button"
               onClick={() => {
                 accountRepo.setArchived(account.id, false);
-                showToast(isAr ? 'تم إعادة تفعيل الحساب' : 'Account re-enabled', 'success');
+                showToast(isAr ? 'تم تفعيل الحساب' : 'Account enabled', 'success');
               }}
+              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 font-bold text-amber-900 dark:text-amber-200 border border-amber-300 cursor-pointer"
             >
               {s.common.unarchive}
-            </AppButton>
+            </button>
           </div>
         )}
 
-        {/* Action Buttons Bar: Debt, Payment, Call, WhatsApp, PDF Statement */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-4 border-t border-slate-100 dark:border-slate-800">
-          <AppButton
-            variant="primary"
+        {/* Harmonious Icon-Only Action Buttons Row (تصغير الأزرار وترتيبها بشكل متناسق مع حذف الأسماء والاكتفاء بالرموز) */}
+        <div className="flex items-center justify-start gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+          {/* 1. Record Debt (تسجيل دين) */}
+          <button
+            type="button"
             disabled={account.archived}
-            icon={<PlusCircle className="w-4 h-4" />}
+            aria-label={isAr ? 'تسجيل دين' : 'Record Debt'}
+            title={isAr ? 'تسجيل دين' : 'Record Debt'}
             onClick={() =>
               openTransactionModal({
                 accountId: account.id,
@@ -365,14 +364,17 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                     : TransactionDirection.FOR_ME,
               })
             }
+            className="w-10 h-10 rounded-xl bg-[#0B3D2E] hover:bg-[#0B3D2E]/90 text-white flex items-center justify-center shadow-xs transition-transform active:scale-95 cursor-pointer disabled:opacity-40"
           >
-            {isAr ? 'تسجيل دين' : 'Record Debt'}
-          </AppButton>
+            <PlusCircle className="w-4 h-4 text-[#C9A227]" />
+          </button>
 
-          <AppButton
-            variant="success"
+          {/* 2. Record Payment (تسجيل سداد) */}
+          <button
+            type="button"
             disabled={account.archived}
-            icon={<Receipt className="w-4 h-4" />}
+            aria-label={isAr ? 'تسجيل سداد' : 'Record Payment'}
+            title={isAr ? 'تسجيل سداد' : 'Record Payment'}
             onClick={() =>
               openTransactionModal({
                 accountId: account.id,
@@ -381,40 +383,59 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                   primaryBalance >= 0 ? TransactionDirection.IN : TransactionDirection.OUT,
               })
             }
+            className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-xs transition-transform active:scale-95 cursor-pointer disabled:opacity-40"
           >
-            {isAr ? 'تسجيل سداد' : 'Record Payment'}
-          </AppButton>
+            <Receipt className="w-4 h-4" />
+          </button>
 
-          <AppButton
-            variant="outline"
-            icon={<FileText className="w-4 h-4" />}
+          {/* 3. Account Statement PDF (كشف الحساب PDF) */}
+          <button
+            type="button"
+            aria-label={isAr ? 'كشف الحساب PDF' : 'PDF Statement'}
+            title={isAr ? 'كشف الحساب PDF' : 'PDF Statement'}
             onClick={() => setStatementOpen(true)}
+            className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
           >
-            {isAr ? 'كشف الحساب PDF' : 'PDF Statement'}
-          </AppButton>
+            <FileText className="w-4 h-4" />
+          </button>
 
+          {/* 4. Payment Promise (وعد سداد) */}
+          <button
+            type="button"
+            aria-label={isAr ? 'إضافة وعد سداد' : 'Add Payment Promise'}
+            title={isAr ? 'إضافة وعد سداد' : 'Add Payment Promise'}
+            onClick={() => setPromiseModalOpen(true)}
+            className="w-10 h-10 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+          >
+            <CalendarPlus className="w-4 h-4" />
+          </button>
+
+          {/* 5. Phone Call (اتصال) */}
           {account.phone && (
-            <>
-              <a
-                href={`tel:${sanitizePhoneForLink(account.phone)}`}
-                onClick={() => accountRepo.markFollowedUp(account.id)}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition-colors whitespace-nowrap"
-              >
-                <Phone className="w-4 h-4" />
-                <span>{isAr ? 'اتصال' : 'Call'}</span>
-              </a>
+            <a
+              href={`tel:${sanitizePhoneForLink(account.phone)}`}
+              aria-label={isAr ? 'اتصال' : 'Call'}
+              title={isAr ? 'اتصال' : 'Call'}
+              onClick={() => accountRepo.markFollowedUp(account.id)}
+              className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center justify-center transition-transform active:scale-95"
+            >
+              <Phone className="w-4 h-4" />
+            </a>
+          )}
 
-              <a
-                href={buildWhatsAppUrl(account.phone, whatsappMessage)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => accountRepo.markFollowedUp(account.id)}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>{isAr ? 'واتساب' : 'WhatsApp'}</span>
-              </a>
-            </>
+          {/* 6. WhatsApp (واتساب) */}
+          {account.phone && (
+            <a
+              href={buildWhatsAppUrl(account.phone, whatsappMessage)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={isAr ? 'واتساب' : 'WhatsApp'}
+              title={isAr ? 'واتساب' : 'WhatsApp'}
+              onClick={() => accountRepo.markFollowedUp(account.id)}
+              className="w-10 h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center transition-transform active:scale-95"
+            >
+              <MessageCircle className="w-4 h-4" />
+            </a>
           )}
         </div>
       </AppCard>
@@ -429,22 +450,48 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                 {isAr ? `سجل الحركات (${filteredTransactions.length})` : `Ledger History (${filteredTransactions.length})`}
               </h2>
 
-              <div className="flex items-center gap-2">
-                <input
-                  type="date"
-                  aria-label={isAr ? 'من تاريخ' : 'From date'}
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  className="min-h-[36px] px-2.5 text-xs font-num bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200"
-                />
-                <span className="text-xs text-slate-400">←</span>
-                <input
-                  type="date"
-                  aria-label={isAr ? 'إلى تاريخ' : 'To date'}
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  className="min-h-[36px] px-2.5 text-xs font-num bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200"
-                />
+              {/* Fixed Date Range Filter Bar (إصلاح التاريخ) */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="text-[11px] font-bold text-slate-500">
+                    {isAr ? 'من' : 'From'}
+                  </span>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    aria-label={isAr ? 'من تاريخ' : 'From date'}
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="text-xs font-num bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-500">
+                    {isAr ? 'إلى' : 'To'}
+                  </span>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    aria-label={isAr ? 'إلى تاريخ' : 'To date'}
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="text-xs font-num bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none"
+                  />
+                </div>
+                {(fromDate || toDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFromDate('');
+                      setToDate('');
+                    }}
+                    title={isAr ? 'مسح التاريخ' : 'Reset dates'}
+                    className="p-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -484,10 +531,15 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                   return (
                     <div
                       key={tx.id}
-                      className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-3"
+                      onClick={() => setSelectedVoucher(tx)}
+                      title={isAr ? 'انقر لعرض السند ومشاركته كصورة' : 'Click to view & share voucher image'}
+                      className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-num font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            #{tx.sequenceNumber}
+                          </span>
                           <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {s.transactionTypes[tx.type]}
                             {tx.type === TransactionType.DEBT &&
@@ -514,9 +566,9 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                           )}
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <span className="font-num">#{tx.sequenceNumber}</span>
-                          <span>·</span>
-                          <span className="font-num">{formatDateTimeDisplay(tx.occurredAt, lang)}</span>
+                          <span className="font-num" dir="ltr">
+                            {formatDateTimeDisplay(tx.occurredAt, lang)}
+                          </span>
                           {tx.note && (
                             <>
                               <span>·</span>
@@ -526,7 +578,7 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                         <AmountText
                           amountMinor={tx.amountMinor}
                           currency={tx.currency}
@@ -536,8 +588,18 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                         />
                         <button
                           type="button"
+                          onClick={() => setSelectedVoucher(tx)}
+                          title={isAr ? 'مشاركة السند كصورة' : 'Share voucher as image'}
+                          aria-label={isAr ? 'مشاركة السند كصورة' : 'Share voucher as image'}
+                          className="p-1.5 text-[#0B3D2E] dark:text-[#C9A227] hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg cursor-pointer"
+                        >
+                          <Share2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openTransactionModal({ editTransactionId: tx.id })}
                           aria-label={s.common.edit}
+                          title={s.common.edit}
                           className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-lg cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4" />
@@ -549,6 +611,7 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
                             showToast(isAr ? 'تم حذف الحركة منطقياً' : 'Transaction deleted', 'info');
                           }}
                           aria-label={s.common.delete}
+                          title={s.common.delete}
                           className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -799,6 +862,14 @@ export const AccountDetailsScreen: React.FC<{ accountId: string }> = ({ accountI
         language={lang}
         initialFromDate={fromDate}
         initialToDate={toDate}
+      />
+
+      {/* Transaction Voucher Image Share Modal */}
+      <TransactionVoucherModal
+        transaction={selectedVoucher}
+        account={account}
+        language={lang}
+        onClose={() => setSelectedVoucher(null)}
       />
     </div>
   );

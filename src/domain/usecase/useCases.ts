@@ -38,6 +38,7 @@ export interface SaveAccountInput {
   phone?: string;
   type: AccountType;
   currency: Currency;
+  enabledCurrencies?: Currency[];
   openingBalanceMinor?: number;
   openingDirection?: TransactionDirection.FOR_ME | TransactionDirection.ON_ME;
   notes?: string;
@@ -131,6 +132,10 @@ export class LedgerUseCases {
 
     const normalizedPhone = input.phone ? normalizeArabicDigits(input.phone).trim() : undefined;
     const now = new Date().toISOString();
+    const resolvedCurrencies =
+      input.enabledCurrencies && input.enabledCurrencies.length > 0
+        ? Array.from(new Set(input.enabledCurrencies))
+        : undefined;
 
     return this.db.runInTransaction((draft) => {
       if (input.id) {
@@ -140,6 +145,9 @@ export class LedgerUseCases {
         existing.phone = normalizedPhone || undefined;
         existing.type = input.type;
         existing.currency = input.currency;
+        if (resolvedCurrencies) {
+          existing.enabledCurrencies = resolvedCurrencies;
+        }
         existing.notes = input.notes?.trim() || undefined;
         existing.archived = input.archived ?? existing.archived;
         existing.updatedAt = now;
@@ -152,6 +160,7 @@ export class LedgerUseCases {
         phone: normalizedPhone || undefined,
         type: input.type,
         currency: input.currency,
+        enabledCurrencies: resolvedCurrencies,
         notes: input.notes?.trim() || undefined,
         archived: Boolean(input.archived),
         createdAt: now,
@@ -260,7 +269,11 @@ export class LedgerUseCases {
             'هذا الحساب موقوف / معطّل حالياً ولا يمكن تسجيل حركات جديدة عليه حتى يتم إعادة تفعيله.'
           );
         }
-        if (account.currency !== input.currency && !input.confirmCurrencyMismatch) {
+        const allowedCurrencies =
+          account.enabledCurrencies && account.enabledCurrencies.length > 0
+            ? account.enabledCurrencies
+            : [account.currency];
+        if (!allowedCurrencies.includes(input.currency) && !input.confirmCurrencyMismatch) {
           throw new Error(
             `عملة الحركة (${input.currency}) تختلف عن عملة الحساب (${account.currency}). يرجى التأكيد قبل الحفظ.`
           );

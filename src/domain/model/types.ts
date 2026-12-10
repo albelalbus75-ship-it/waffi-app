@@ -17,9 +17,18 @@ export enum ThemeMode {
 export enum AccountType {
   CUSTOMER = 'CUSTOMER',
   SUPPLIER = 'SUPPLIER',
+  EXPENSE_ACCOUNT = 'EXPENSE_ACCOUNT',
+  REVENUE_ACCOUNT = 'REVENUE_ACCOUNT',
   GENERAL = 'GENERAL',
   PERSONAL = 'PERSONAL',
 }
+
+export const PRIMARY_ACCOUNT_TYPES: AccountType[] = [
+  AccountType.CUSTOMER,
+  AccountType.SUPPLIER,
+  AccountType.EXPENSE_ACCOUNT,
+  AccountType.REVENUE_ACCOUNT,
+];
 
 export enum TransactionType {
   DEBT = 'DEBT',
@@ -73,9 +82,11 @@ export enum DebtPaymentMethod {
 export type AppDestination =
   | 'home'
   | 'accounts'
+  | 'account_types'
   | 'transactions'
   | 'collections'
   | 'finance'
+  | 'reports'
   | 'debt_receipt'
   | 'account_statement';
 
@@ -139,6 +150,8 @@ export interface AccountEntity {
   phone?: string;
   type: AccountType;
   currency: Currency;
+  /** Enabled currencies for this account (can be one, multiple, or all currencies) */
+  enabledCurrencies?: Currency[];
   notes?: string;
   archived: boolean;
   lastFollowUpAt?: string; // ISO date string

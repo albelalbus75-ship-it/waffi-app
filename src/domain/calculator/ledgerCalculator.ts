@@ -132,16 +132,21 @@ export function calculateCurrencySummaries(
   };
 
   for (const account of activeAccounts) {
-    const summary = ensureCurrency(account.currency);
-    const balance = calculateAccountBalanceMinor(account.id, account.currency, transactions);
-    if (balance > 0) {
-      summary.totalForMeMinor += balance;
-      summary.receivableAccountsCount += 1;
-    } else if (balance < 0) {
-      summary.totalOnMeMinor += Math.abs(balance);
-      summary.payableAccountsCount += 1;
+    ensureCurrency(account.currency);
+    const balances = calculateAccountBalancesByCurrency(account.id, transactions);
+    for (const [currKey, bal] of Object.entries(balances)) {
+      const balance = bal ?? 0;
+      if (balance === 0) continue;
+      const summary = ensureCurrency(currKey as Currency);
+      if (balance > 0) {
+        summary.totalForMeMinor += balance;
+        summary.receivableAccountsCount += 1;
+      } else if (balance < 0) {
+        summary.totalOnMeMinor += Math.abs(balance);
+        summary.payableAccountsCount += 1;
+      }
+      summary.netPositionMinor = summary.totalForMeMinor - summary.totalOnMeMinor;
     }
-    summary.netPositionMinor = summary.totalForMeMinor - summary.totalOnMeMinor;
   }
 
   if (byCurrency.size === 0 && defaultCurrency) {

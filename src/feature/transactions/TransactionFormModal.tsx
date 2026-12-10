@@ -124,7 +124,16 @@ export const TransactionFormModal: React.FC<{
     [snapshot.accounts, accountId]
   );
 
-  const hasCurrencyMismatch = Boolean(selectedAccount && selectedAccount.currency !== currency);
+  const accountAllowedCurrencies = useMemo(() => {
+    if (!selectedAccount) return ALL_CURRENCIES;
+    return selectedAccount.enabledCurrencies && selectedAccount.enabledCurrencies.length > 0
+      ? selectedAccount.enabledCurrencies
+      : [selectedAccount.currency];
+  }, [selectedAccount]);
+
+  const hasCurrencyMismatch = Boolean(
+    selectedAccount && !accountAllowedCurrencies.includes(currency)
+  );
 
   const hasCashImpact =
     type === TransactionType.PAYMENT ||

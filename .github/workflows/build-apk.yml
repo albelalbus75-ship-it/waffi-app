@@ -1,0 +1,104 @@
+name: Build Waffi Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build Signed Release / Debug APK (Java 17 & Gradle)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies & Build Web Bundle
+        run: |
+          npm install
+          npm run build
+
+      - name: Prepare Android Gradle Project (Capacitor com.waffi.app)
+        run: |
+          if [ ! -f "android/gradlew" ]; then
+            echo "Generating Android Gradle wrapper project for com.waffi.app..."
+            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+            npx cap add android
+          fi
+          npx cap sync android
+          chmod +x android/gradlew
+
+      - name: Configure Optional google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Writing google-services.json from GitHub Secrets..."
+            if echo "$GOOGLE_SERVICES_JSON" | grep -q "{"; then
+              echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            else
+              echo "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+            fi
+          else
+            echo "No GOOGLE_SERVICES_JSON secret found — skipping Firebase (local-first mode)."
+            rm -f android/app/google-services.json
+          fi
+
+      - name: Build Signed Release APK (with Secret Keystore) or Fallback to Debug APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p apk-artifact
+          cd android
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Keystore secrets detected — building signed Release APK..."
+            echo "$KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
+
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release-keystore.jks" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+            RELEASE_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+            if [ -n "$RELEASE_APK" ]; then
+              cp "$RELEASE_APK" ../apk-artifact/waffi-release.apk
+            fi
+            rm -f app/release-keystore.jks
+          else
+            echo "Keystore secrets not configured — falling back to installable Debug APK..."
+            ./gradlew assembleDebug --no-daemon
+            DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+            if [ -n "$DEBUG_APK" ]; then
+              cp "$DEBUG_APK" ../apk-artifact/waffi-debug.apk
+            fi
+          fi
+
+      - name: Upload APK Artifact (waffi-release-apk)
+        uses: actions/upload-artifact@v4
+        with:
+          name: waffi-release-apk
+          path: apk-artifact/*.apk
+          if-no-files-found: error
+          retention-days: 30

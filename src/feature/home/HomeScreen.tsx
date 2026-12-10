@@ -48,6 +48,8 @@ import {
   WaffiLogoMark,
 } from '../../core/designsystem/components';
 import { useLedger } from '../../state/LedgerContext';
+import { LedgerTransactionEntity } from '../../domain/model/types';
+import { TransactionVoucherModal } from '../../core/voucher/TransactionVoucherModal';
 
 export const HomeScreen: React.FC = () => {
   const {
@@ -62,6 +64,7 @@ export const HomeScreen: React.FC = () => {
   const isAr = lang === Language.AR;
   const s = getStrings(lang);
   const today = getTodayIsoDate();
+  const [selectedVoucher, setSelectedVoucher] = useState<LedgerTransactionEntity | null>(null);
 
   // Strictly per-currency summaries — never mixing currencies into one figure
   const currencySummaries = useMemo(
@@ -72,6 +75,18 @@ export const HomeScreen: React.FC = () => {
         snapshot.app_settings.defaultCurrency
       ),
     [snapshot.accounts, snapshot.ledger_transactions, snapshot.app_settings.defaultCurrency]
+  );
+
+  // Hide currency card from Home screen if its balance is zero
+  const visibleCurrencySummaries = useMemo(
+    () =>
+      currencySummaries.filter(
+        (c) =>
+          c.totalForMeMinor !== 0 ||
+          c.totalOnMeMinor !== 0 ||
+          c.netPositionMinor !== 0
+      ),
+    [currencySummaries]
   );
 
   const accountSummaries = useMemo(
@@ -260,95 +275,97 @@ export const HomeScreen: React.FC = () => {
         />
       )}
 
-      {/* Per-Currency Financial Position Cards (NEVER mixing different currencies!) */}
-      <div className="space-y-4">
-        {currencySummaries.map((summary) => {
-          const currCfg = CURRENCY_CONFIGS[summary.currency];
-          return (
-            <section key={summary.currency} aria-label={currCfg.nameAr} className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {isAr
-                    ? `الرصيد بعملة ${currCfg.nameAr} (${summary.currency})`
-                    : `${currCfg.nameEn} (${summary.currency}) Summary`}
-                </h2>
-                <span className="text-xs text-slate-400 dark:text-slate-500 font-num">
-                  {isAr
-                    ? `${summary.receivableAccountsCount} لك · ${summary.payableAccountsCount} عليك`
-                    : `${summary.receivableAccountsCount} receivable · ${summary.payableAccountsCount} payable`}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                {/* Total For Me (Green) */}
-                <AppCard>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {isAr ? 'إجمالي المبالغ لك' : 'Total Owed to You'}
-                    </span>
-                    <ArrowDownLeft className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                  </div>
-                  <AmountText
-                    amountMinor={summary.totalForMeMinor}
-                    currency={summary.currency}
-                    language={lang}
-                    tone="forMe"
-                    size="xl"
-                  />
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+      {/* Per-Currency Financial Position Cards (NEVER mixing different currencies! Zero-balance currency cards are hidden) */}
+      {visibleCurrencySummaries.length > 0 && (
+        <div className="space-y-4">
+          {visibleCurrencySummaries.map((summary) => {
+            const currCfg = CURRENCY_CONFIGS[summary.currency];
+            return (
+              <section key={summary.currency} aria-label={currCfg.nameAr} className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {isAr
-                      ? `مستحقة على ${summary.receivableAccountsCount} حساب`
-                      : `Across ${summary.receivableAccountsCount} account(s)`}
-                  </p>
-                </AppCard>
-
-                {/* Total On Me (Red) */}
-                <AppCard>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {isAr ? 'إجمالي المبالغ عليك' : 'Total You Owe'}
-                    </span>
-                    <ArrowUpRight className="w-4 h-4 text-red-600 dark:text-red-400" />
-                  </div>
-                  <AmountText
-                    amountMinor={summary.totalOnMeMinor}
-                    currency={summary.currency}
-                    language={lang}
-                    tone="onMe"
-                    size="xl"
-                  />
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                      ? `الرصيد بعملة ${currCfg.nameAr} (${summary.currency})`
+                      : `${currCfg.nameEn} (${summary.currency}) Summary`}
+                  </h2>
+                  <span className="text-xs text-slate-400 dark:text-slate-500 font-num">
                     {isAr
-                      ? `مستحقة لـ ${summary.payableAccountsCount} حساب`
-                      : `Across ${summary.payableAccountsCount} account(s)`}
-                  </p>
-                </AppCard>
+                      ? `${summary.receivableAccountsCount} لك · ${summary.payableAccountsCount} عليك`
+                      : `${summary.receivableAccountsCount} receivable · ${summary.payableAccountsCount} payable`}
+                  </span>
+                </div>
 
-                {/* Net Financial Position */}
-                <AppCard>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {isAr ? 'صافي الوضع المالي' : 'Net Financial Position'}
-                    </span>
-                    <TrendingUp className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                  </div>
-                  <AmountText
-                    amountMinor={summary.netPositionMinor}
-                    currency={summary.currency}
-                    language={lang}
-                    tone="auto"
-                    size="xl"
-                    showDirectionLabel
-                  />
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-                    {isAr ? 'الفرق بين المبالغ لك وعليك' : 'Receivables minus payables'}
-                  </p>
-                </AppCard>
-              </div>
-            </section>
-          );
-        })}
-      </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  {/* Total For Me (Green) */}
+                  <AppCard>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {isAr ? 'إجمالي المبالغ لك' : 'Total Owed to You'}
+                      </span>
+                      <ArrowDownLeft className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                    </div>
+                    <AmountText
+                      amountMinor={summary.totalForMeMinor}
+                      currency={summary.currency}
+                      language={lang}
+                      tone="forMe"
+                      size="xl"
+                    />
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                      {isAr
+                        ? `مستحقة على ${summary.receivableAccountsCount} حساب`
+                        : `Across ${summary.receivableAccountsCount} account(s)`}
+                    </p>
+                  </AppCard>
+
+                  {/* Total On Me (Red) */}
+                  <AppCard>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {isAr ? 'إجمالي المبالغ عليك' : 'Total You Owe'}
+                      </span>
+                      <ArrowUpRight className="w-4 h-4 text-red-600 dark:text-red-400" />
+                    </div>
+                    <AmountText
+                      amountMinor={summary.totalOnMeMinor}
+                      currency={summary.currency}
+                      language={lang}
+                      tone="onMe"
+                      size="xl"
+                    />
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                      {isAr
+                        ? `مستحقة لـ ${summary.payableAccountsCount} حساب`
+                        : `Across ${summary.payableAccountsCount} account(s)`}
+                    </p>
+                  </AppCard>
+
+                  {/* Net Financial Position */}
+                  <AppCard>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {isAr ? 'صافي الوضع المالي' : 'Net Financial Position'}
+                      </span>
+                      <TrendingUp className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                    </div>
+                    <AmountText
+                      amountMinor={summary.netPositionMinor}
+                      currency={summary.currency}
+                      language={lang}
+                      tone="auto"
+                      size="xl"
+                      showDirectionLabel
+                    />
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                      {isAr ? 'الفرق بين المبالغ لك وعليك' : 'Receivables minus payables'}
+                    </p>
+                  </AppCard>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
 
       {/* Monthly Debt vs Collection Graphical Dashboard (لوحة الأداء المالي للشهر الحالي) */}
       <AppCard className="space-y-5">
@@ -742,7 +759,7 @@ export const HomeScreen: React.FC = () => {
               return (
                 <div
                   key={tx.id}
-                  onClick={() => (acc ? openAccountDetails(acc.id) : setActiveTab('transactions'))}
+                  onClick={() => setSelectedVoucher(tx)}
                   className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
@@ -787,6 +804,13 @@ export const HomeScreen: React.FC = () => {
           </div>
         )}
       </AppCard>
+
+      <TransactionVoucherModal
+        transaction={selectedVoucher}
+        account={selectedVoucher?.accountId ? accountMap.get(selectedVoucher.accountId) : undefined}
+        language={lang}
+        onClose={() => setSelectedVoucher(null)}
+      />
     </div>
   );
 };
