@@ -26,7 +26,7 @@ jobs:
           if [ ! -f "gradlew" ]; then
             npm install --legacy-peer-deps
             npm run build
-            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+            npm install --legacy-peer-deps --no-save @capacitor/core @capacitor/cli @capacitor/android
             npx cap add android
             npx cap sync android
             cp -r android/* .
