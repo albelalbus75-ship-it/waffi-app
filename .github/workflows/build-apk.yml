@@ -15,41 +15,44 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Prepare Gradle Wrapper if needed & chmod +x gradlew
+      - name: Install Dependencies and Build Web App
         run: |
-          if [ ! -f "gradlew" ]; then
-            npm install --legacy-peer-deps
-            npm run build
-            npm install --legacy-peer-deps --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Install Capacitor and Setup Android Platform
+        run: |
+          npm install --legacy-peer-deps --no-save @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -d "android" ]; then
             npx cap add android
-            npx cap sync android
-            cp -r android/* .
-            cp -r android/.* . 2>/dev/null || true
-            if [ -f "app/build.gradle" ] && ! grep -q "signingConfig signingConfigs.debug" app/build.gradle; then
-              sed -i 's/buildTypes {/buildTypes {\n        release {\n            signingConfig signingConfigs.debug\n        }/' app/build.gradle
-            fi
           fi
-          chmod +x gradlew
+          npx cap sync android
 
-      - name: Debug Workspace and Gradle Files
+      - name: Configure Debug Signing for Release Build if needed
         run: |
-          ls -la
-          if [ -f "settings.gradle" ]; then cat settings.gradle; fi
-          if [ -f "app/build.gradle" ]; then cat app/build.gradle; fi
-          if [ -f "google-services.json" ]; then echo "google-services.json present"; else echo "google-services.json absent, creating dummy if needed"; mkdir -p app && echo '{"project_info":{}}' > app/google-services.json; fi
+          if [ -f "android/app/build.gradle" ] && ! grep -q "signingConfig signingConfigs.debug" android/app/build.gradle; then
+            sed -i 's/buildTypes {/buildTypes {\n        release {\n            signingConfig signingConfigs.debug\n        }/' android/app/build.gradle
+          fi
 
-      - name: Build Release APK
-        run: ./gradlew assembleRelease --stacktrace --info
+      - name: Build Release APK via Capacitor Android Gradle
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace --info
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: waffi-release-apk
-          path: app/build/outputs/apk/release/*.apk
-
+          path: android/app/build/outputs/apk/release/*.apk
