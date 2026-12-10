@@ -25,7 +25,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
   open,
   onClose,
 }) => {
-  const { snapshot, db, settingsRepo, setActiveOverlay, showToast, lockApp } = useLedger();
+  const { snapshot, db, settingsRepo, setActiveOverlay, setActiveTab, showToast, lockApp } = useLedger();
   const settings = snapshot.app_settings;
   const lang = settings.language;
   const isAr = lang === Language.AR;
@@ -264,11 +264,11 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
         <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-              <Lock className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />
+              <Fingerprint className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />
               <span>
                 {isAr
-                  ? 'قفل التطبيق والمصادقة البيومترية (بصمة الإصبع)'
-                  : 'App Lock & Biometric Fingerprint'}
+                  ? 'بصمة الإصبع وقفل التطبيق'
+                  : 'Fingerprint & App Lock'}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -277,10 +277,16 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                   <AppButton
                     size="sm"
                     variant="outline"
-                    icon={<Lock className="w-3.5 h-3.5" />}
+                    icon={
+                      settings.biometricEnabled ? (
+                        <Fingerprint className="w-3.5 h-3.5" />
+                      ) : (
+                        <Lock className="w-3.5 h-3.5" />
+                      )
+                    }
                     onClick={lockApp}
                   >
-                    {isAr ? 'قفل الآن' : 'Lock Now'}
+                    {isAr ? 'قفل التطبيق بالبصمة الآن' : 'Lock App Now'}
                   </AppButton>
                 )}
               {Boolean(settings.appLockPinHash) && (
@@ -412,9 +418,12 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
             fullWidth
             variant="primary"
             icon={<Database className="w-4 h-4" />}
-            onClick={() => setActiveOverlay('backup')}
+            onClick={() => {
+              onClose();
+              setActiveTab('backup');
+            }}
           >
-            {isAr ? 'إدارة النسخ الاحتياطي والاستعادة' : 'Manage Backup & Restore'}
+            {isAr ? 'فتح شاشة النسخ الاحتياطي' : 'Open Cloud Backup'}
           </AppButton>
 
           {!confirmReset ? (

@@ -6,13 +6,10 @@ import {
   CalendarCheck2,
   CheckCircle2,
   Cloud,
-  Database,
   FileSpreadsheet,
-  Fingerprint,
   FolderKanban,
   Home,
   Info,
-  Lock,
   Menu,
   Plus,
   Search,
@@ -40,7 +37,6 @@ import { FinanceScreen } from './feature/finance/FinanceScreen';
 import { ReportsLibraryScreen } from './feature/reports/ReportsLibraryScreen';
 import { AccountStatementScreen } from './feature/statement/AccountStatementScreen';
 import { SettingsModal } from './feature/settings/SettingsModal';
-import { BackupRestoreModal } from './feature/backup/BackupRestoreModal';
 import { BackupScreen } from './feature/backup/BackupScreen';
 import { RemindersModal } from './feature/reminders/RemindersModal';
 import { GlobalSearchModal } from './feature/search/GlobalSearchModal';
@@ -138,7 +134,6 @@ const WaffiShell: React.FC = () => {
     toasts,
     dismissToast,
     isLocked,
-    lockApp,
   } = useLedger();
 
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
@@ -202,11 +197,6 @@ const WaffiShell: React.FC = () => {
       id: 'account_statement',
       label: s.nav.accountStatement,
       icon: <FileSpreadsheet className="w-4 h-4" />,
-    },
-    {
-      id: 'backup',
-      label: s.common.backup,
-      icon: <Cloud className="w-4 h-4" />,
     },
   ];
 
@@ -527,31 +517,6 @@ const WaffiShell: React.FC = () => {
               )}
             </button>
 
-            {settings.appLockEnabled &&
-              (Boolean(settings.appLockPinHash) || Boolean(settings.biometricEnabled)) && (
-                <button
-                  type="button"
-                  onClick={lockApp}
-                  aria-label={isAr ? 'قفل التطبيق' : 'Lock App'}
-                  title={
-                    settings.biometricEnabled
-                      ? isAr
-                        ? 'قفل التطبيق (محمي بالبصمة)'
-                        : 'Lock App (Biometric protected)'
-                      : isAr
-                      ? 'قفل التطبيق'
-                      : 'Lock App'
-                  }
-                  className="w-[34px] h-[34px] rounded-xl flex items-center justify-center cursor-pointer glass-6d-base glass-6d-surface text-[#0B3D2E] dark:text-[#C9A227]"
-                >
-                  {settings.biometricEnabled ? (
-                    <Fingerprint className="w-3.5 h-3.5" />
-                  ) : (
-                    <Lock className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              )}
-
             <button
               type="button"
               onClick={() => openTransactionModal()}
@@ -632,10 +597,6 @@ const WaffiShell: React.FC = () => {
       />
       <SettingsModal
         open={activeOverlay === 'settings'}
-        onClose={() => setActiveOverlay(null)}
-      />
-      <BackupRestoreModal
-        open={activeOverlay === 'backup'}
         onClose={() => setActiveOverlay(null)}
       />
       <RemindersModal
