@@ -37,8 +37,15 @@ jobs:
           fi
           chmod +x gradlew
 
+      - name: Debug Workspace and Gradle Files
+        run: |
+          ls -la
+          if [ -f "settings.gradle" ]; then cat settings.gradle; fi
+          if [ -f "app/build.gradle" ]; then cat app/build.gradle; fi
+          if [ -f "google-services.json" ]; then echo "google-services.json present"; else echo "google-services.json absent, creating dummy if needed"; mkdir -p app && echo '{"project_info":{}}' > app/google-services.json; fi
+
       - name: Build Release APK
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew assembleRelease --stacktrace --info
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
