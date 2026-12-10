@@ -1,0 +1,562 @@
+import React, { useMemo } from 'react';
+import {
+  ArrowLeftRight,
+  Bell,
+  CalendarCheck2,
+  CheckCircle2,
+  Database,
+  FileSpreadsheet,
+  Fingerprint,
+  Home,
+  Info,
+  Lock,
+  Plus,
+  Search,
+  Settings,
+  Users,
+  Wallet,
+  X,
+  AlertCircle,
+} from 'lucide-react';
+import { AppDestination, Language } from './domain/model/types';
+import { getStrings } from './core/i18n/strings';
+import { AppButton, AppModal, BrandLogo, WaffiLogoMark } from './core/designsystem/components';
+import { LedgerProvider, useLedger } from './state/LedgerContext';
+import { OnboardingScreen } from './feature/onboarding/OnboardingScreen';
+import { AppLockScreen } from './feature/lock/AppLockScreen';
+import { HomeScreen } from './feature/home/HomeScreen';
+import { AccountsScreen } from './feature/accounts/AccountsScreen';
+import { AccountDetailsScreen } from './feature/accounts/AccountDetailsScreen';
+import { AccountFormModal } from './feature/accounts/AccountFormModal';
+import { TransactionsScreen } from './feature/transactions/TransactionsScreen';
+import { TransactionFormModal } from './feature/transactions/TransactionFormModal';
+import { CollectionsScreen } from './feature/collections/CollectionsScreen';
+import { FinanceScreen } from './feature/finance/FinanceScreen';
+import { AccountStatementScreen } from './feature/statement/AccountStatementScreen';
+import { SettingsModal } from './feature/settings/SettingsModal';
+import { BackupRestoreModal } from './feature/backup/BackupRestoreModal';
+import { RemindersModal } from './feature/reminders/RemindersModal';
+import { GlobalSearchModal } from './feature/search/GlobalSearchModal';
+
+const AboutAppModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  language: Language;
+}> = ({ open, onClose, language }) => {
+  const isAr = language === Language.AR;
+  const [showContactInfo, setShowContactInfo] = React.useState(false);
+
+  return (
+    <AppModal
+      open={open}
+      onClose={() => {
+        setShowContactInfo(false);
+        onClose();
+      }}
+      title={isAr ? 'حول التطبيق' : 'About App'}
+      size="md"
+    >
+      <div className="space-y-5 text-center py-3">
+        <div className="flex flex-col items-center space-y-3">
+          <WaffiLogoMark size={76} />
+          <h2 className="text-2xl font-extrabold text-[#0B3D2E] dark:text-white tracking-tight">
+            Waffi - وفّي
+          </h2>
+          <div className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#0B3D2E] text-[#C9A227] border border-[#C9A227] text-xs font-extrabold">
+            وفّي .. دينك واضح
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#0B3D2E]/5 dark:bg-[#0B3D2E]/25 border border-[#C9A227]/50 text-center">
+          <p className="text-sm sm:text-base font-bold text-[#0B3D2E] dark:text-white leading-relaxed">
+            تطبيق وفّي لتحصيل الديون وإدارة حسابات العملاء متعدد العملات
+          </p>
+        </div>
+
+        <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
+          {isAr ? 'رقم الإصدار:' : 'Version:'} <span className="font-num">v1.0.0</span>
+        </div>
+
+        {showContactInfo && (
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
+            <div className="font-bold text-[#0B3D2E] dark:text-[#C9A227]">
+              {isAr ? 'نسعد بتواصلكم واقتراحاتكم' : 'We are happy to hear from you'}
+            </div>
+            <a
+              href="mailto:support@waffi.app"
+              className="inline-block font-num font-bold text-[#0B3D2E] dark:text-[#C9A227] hover:underline"
+            >
+              support@waffi.app
+            </a>
+          </div>
+        )}
+
+        <div className="pt-1 flex flex-col sm:flex-row gap-2.5">
+          <AppButton
+            fullWidth
+            variant="primary"
+            onClick={() => setShowContactInfo((prev) => !prev)}
+          >
+            {isAr ? 'تواصل معنا' : 'Contact Us'}
+          </AppButton>
+          <AppButton
+            fullWidth
+            variant="outline"
+            onClick={() => {
+              setShowContactInfo(false);
+              onClose();
+            }}
+          >
+            {isAr ? 'إغلاق' : 'Close'}
+          </AppButton>
+        </div>
+      </div>
+    </AppModal>
+  );
+};
+
+const WaffiShell: React.FC = () => {
+  const {
+    snapshot,
+    activeTab,
+    setActiveTab,
+    selectedAccountId,
+    activeOverlay,
+    setActiveOverlay,
+    accountModalState,
+    closeAccountModal,
+    transactionModalState,
+    openTransactionModal,
+    closeTransactionModal,
+    toasts,
+    dismissToast,
+    isLocked,
+    lockApp,
+  } = useLedger();
+
+  const settings = snapshot.app_settings;
+  const lang = settings.language;
+  const isAr = lang === Language.AR;
+  const s = getStrings(lang);
+
+  const pendingRemindersCount = useMemo(
+    () => snapshot.reminders.filter((r) => !r.completed).length,
+    [snapshot.reminders]
+  );
+
+  // First-run onboarding (local-first, no login required)
+  if (!settings.onboardingCompleted) {
+    return <OnboardingScreen />;
+  }
+
+  // Optional App PIN / Biometric lock
+  if (isLocked) {
+    return <AppLockScreen />;
+  }
+
+  // Primary navigation destinations with Home (الرئيسية) placed in the exact center (index 2 of 5)
+  const primaryNavItems: Array<{
+    id: AppDestination;
+    label: string;
+    icon: React.ReactNode;
+    isCenterHome?: boolean;
+  }> = [
+    { id: 'accounts', label: s.nav.accounts, icon: <Users className="w-4 h-4" /> },
+    { id: 'transactions', label: s.nav.transactions, icon: <ArrowLeftRight className="w-4 h-4" /> },
+    {
+      id: 'home',
+      label: s.nav.home,
+      icon: <Home className="w-5 h-5" />,
+      isCenterHome: true,
+    },
+    { id: 'collections', label: s.nav.collections, icon: <CalendarCheck2 className="w-4 h-4" /> },
+    { id: 'finance', label: s.nav.finance, icon: <Wallet className="w-4 h-4" /> },
+  ];
+
+  // Official Multi-Currency Account Statement Module
+  const documentNavItems: Array<{
+    id: AppDestination;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'account_statement',
+      label: s.nav.accountStatement,
+      icon: <FileSpreadsheet className="w-4 h-4" />,
+    },
+  ];
+
+  const renderMainScreen = () => {
+    if (activeTab === 'accounts' && selectedAccountId) {
+      return <AccountDetailsScreen accountId={selectedAccountId} />;
+    }
+    switch (activeTab) {
+      case 'home':
+        return <HomeScreen />;
+      case 'accounts':
+        return <AccountsScreen />;
+      case 'transactions':
+        return <TransactionsScreen />;
+      case 'collections':
+        return <CollectionsScreen />;
+      case 'finance':
+        return <FinanceScreen />;
+      case 'account_statement':
+        return <AccountStatementScreen />;
+      default:
+        return <HomeScreen />;
+    }
+  };
+
+  return (
+    <div
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="min-h-screen bg-[#F4F7FB] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row"
+    >
+      {/* Desktop Sidebar Navigation (6D Glassmorphic Buttons with Home in the Center) */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-e border-slate-200/90 dark:border-slate-800 sticky top-0 h-screen">
+        <div className="h-16 px-5 flex items-center border-b border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab('home')}
+            className="cursor-pointer focus-visible:outline-none"
+          >
+            <BrandLogo language={lang} />
+          </button>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-4 overflow-y-auto" aria-label="Main Navigation">
+          <div className="space-y-2">
+            {primaryNavItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center gap-3 text-xs font-bold cursor-pointer glass-6d-base ${
+                    item.isCenterHome
+                      ? active
+                        ? 'glass-6d-home-center scale-[1.02]'
+                        : 'glass-6d-surface border-[#C9A227]/70 dark:border-[#C9A227]/70 text-[#0B3D2E] dark:text-[#C9A227]'
+                      : active
+                      ? 'glass-6d-primary'
+                      : 'glass-6d-surface'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="truncate">{item.label}</span>
+                  {item.isCenterHome && (
+                    <span className="ms-auto text-[10px] px-1.5 py-0.5 rounded-md bg-white/20 text-current">
+                      ★
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="px-2 py-0.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+              {isAr ? 'كشوفات الحساب' : 'Account Statements'}
+            </div>
+            {documentNavItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center gap-3 text-xs font-bold cursor-pointer glass-6d-base ${
+                    active ? 'glass-6d-primary' : 'glass-6d-surface'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="p-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('backup')}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface"
+            >
+              <Database className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
+              <span className="truncate">{s.common.backup}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('settings')}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface"
+            >
+              <Settings className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
+              <span className="truncate">{s.common.settings}</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveOverlay('about')}
+            className="w-full min-h-[34px] px-2.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface"
+          >
+            <Info className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
+            <span className="truncate">{isAr ? 'حول التطبيق' : 'About App'}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top App Bar (شريط العنوان) — Always displays وَفّي - Waffi & وفّي .. دينك واضح */}
+        <header className="sticky top-0 z-30 h-14 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-b border-[#C9A227]/40 dark:border-[#0B3D2E] px-3 sm:px-6 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('home')}
+              className="lg:hidden cursor-pointer"
+              aria-label={s.appName}
+            >
+              <BrandLogo language={lang} />
+            </button>
+            <div className="hidden lg:flex lg:items-center lg:gap-2.5 min-w-0">
+              <span className="text-sm font-extrabold text-[#0B3D2E] dark:text-white truncate">
+                {s.appName}
+              </span>
+              <span className="text-xs font-bold text-[#C9A227] truncate">
+                {s.appSubtitle}
+              </span>
+              {settings.businessName && (
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate">
+                  · {settings.businessName}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Condensed 6D Glass Top Bar Actions */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('search')}
+              aria-label={s.common.search}
+              title={s.common.search}
+              className="w-[34px] h-[34px] sm:w-auto sm:px-2.5 rounded-xl flex items-center justify-center gap-1 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{s.common.search}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('reminders')}
+              aria-label={s.common.reminders}
+              title={s.common.reminders}
+              className="relative w-[34px] h-[34px] rounded-xl flex items-center justify-center cursor-pointer glass-6d-base glass-6d-surface"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {pendingRemindersCount > 0 && (
+                <span className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-600 text-white text-[10px] font-num font-bold flex items-center justify-center shadow-xs">
+                  {pendingRemindersCount}
+                </span>
+              )}
+            </button>
+
+            {settings.appLockEnabled &&
+              (Boolean(settings.appLockPinHash) || Boolean(settings.biometricEnabled)) && (
+                <button
+                  type="button"
+                  onClick={lockApp}
+                  aria-label={isAr ? 'قفل التطبيق' : 'Lock App'}
+                  title={
+                    settings.biometricEnabled
+                      ? isAr
+                        ? 'قفل التطبيق (محمي بالبصمة)'
+                        : 'Lock App (Biometric protected)'
+                      : isAr
+                      ? 'قفل التطبيق'
+                      : 'Lock App'
+                  }
+                  className="w-[34px] h-[34px] rounded-xl flex items-center justify-center cursor-pointer glass-6d-base glass-6d-surface text-[#0B3D2E] dark:text-[#C9A227]"
+                >
+                  {settings.biometricEnabled ? (
+                    <Fingerprint className="w-3.5 h-3.5" />
+                  ) : (
+                    <Lock className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('about')}
+              aria-label={isAr ? 'حول التطبيق' : 'About App'}
+              title={isAr ? 'حول التطبيق' : 'About App'}
+              className="w-[34px] h-[34px] rounded-xl flex items-center justify-center cursor-pointer glass-6d-base glass-6d-surface"
+            >
+              <Info className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('settings')}
+              aria-label={s.common.settings}
+              title={s.common.settings}
+              className="w-[34px] h-[34px] rounded-xl flex items-center justify-center cursor-pointer glass-6d-base glass-6d-surface"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openTransactionModal()}
+              aria-label={s.common.quickAdd}
+              className="min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 glass-6d-base glass-6d-primary"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{isAr ? 'حركة' : 'Add'}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Workspace Content */}
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-28 lg:pb-10">
+          {renderMainScreen()}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation Bar — 6D Glass Dock with Home (الرئيسية) in the Center */}
+      <nav
+        aria-label="Bottom Navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-6d-dock pb-safe"
+      >
+        <div className="grid grid-cols-5 h-16 items-center max-w-xl mx-auto px-2 gap-1.5">
+          {primaryNavItems.map((item) => {
+            const active = activeTab === item.id;
+            if (item.isCenterHome) {
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`relative -mt-4 h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 cursor-pointer glass-6d-base ${
+                    active
+                      ? 'glass-6d-home-center scale-105'
+                      : 'glass-6d-surface border-[#C9A227]/80 dark:border-[#C9A227]/80 text-[#0B3D2E] dark:text-[#C9A227]'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="text-[10px] font-bold leading-tight truncate max-w-full px-1">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            }
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer glass-6d-base ${
+                  active
+                    ? 'glass-6d-primary font-bold'
+                    : 'glass-6d-surface text-slate-600 dark:text-slate-300 font-semibold'
+                }`}
+              >
+                {item.icon}
+                <span className="text-[10px] leading-tight truncate max-w-full px-0.5">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Modals & Overlays */}
+      <AccountFormModal
+        open={accountModalState.open}
+        editAccountId={accountModalState.editAccountId}
+        onClose={closeAccountModal}
+      />
+      <TransactionFormModal
+        open={transactionModalState.open}
+        preset={transactionModalState.preset}
+        onClose={closeTransactionModal}
+      />
+      <SettingsModal
+        open={activeOverlay === 'settings'}
+        onClose={() => setActiveOverlay(null)}
+      />
+      <BackupRestoreModal
+        open={activeOverlay === 'backup'}
+        onClose={() => setActiveOverlay(null)}
+      />
+      <RemindersModal
+        open={activeOverlay === 'reminders'}
+        onClose={() => setActiveOverlay(null)}
+      />
+      <GlobalSearchModal
+        open={activeOverlay === 'search'}
+        onClose={() => setActiveOverlay(null)}
+      />
+      <AboutAppModal
+        open={activeOverlay === 'about'}
+        onClose={() => setActiveOverlay(null)}
+        language={lang}
+      />
+
+      {/* One-shot Toast Notifications */}
+      {toasts.length > 0 && (
+        <div
+          aria-live="polite"
+          className="fixed bottom-20 lg:bottom-6 start-4 end-4 sm:start-auto sm:end-6 z-50 flex flex-col gap-2 max-w-sm ms-auto pointer-events-none"
+        >
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${
+                toast.type === 'error'
+                  ? 'bg-red-600 text-white border-red-700'
+                  : toast.type === 'info'
+                  ? 'bg-slate-900 text-white border-slate-800 dark:bg-slate-800'
+                  : 'bg-[#0B3D2E] text-white border-[#C9A227]'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {toast.type === 'error' ? (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                ) : toast.type === 'info' ? (
+                  <Info className="w-4 h-4 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span>{toast.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => dismissToast(toast.id)}
+                className="p-0.5 opacity-80 hover:opacity-100 cursor-pointer"
+                aria-label="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <LedgerProvider>
+      <WaffiShell />
+    </LedgerProvider>
+  );
+}

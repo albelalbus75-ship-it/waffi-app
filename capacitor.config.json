@@ -1,0 +1,12 @@
+{
+  "appId": "com.waffi.app",
+  "appName": "وَفّي - Waffi",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0B3D2E"
+  }
+}

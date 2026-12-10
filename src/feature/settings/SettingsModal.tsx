@@ -1,0 +1,451 @@
+import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  Database,
+  Fingerprint,
+  Globe,
+  Info,
+  Lock,
+  Moon,
+  Sun,
+  Trash2,
+} from 'lucide-react';
+import { Currency, Language, ThemeMode } from '../../domain/model/types';
+import {
+  ALL_CURRENCIES,
+  CURRENCY_CONFIGS,
+  normalizeArabicDigits,
+} from '../../core/formatting/formatters';
+import { createEmptySnapshot, hashPin } from '../../data/local/database';
+import { enrollBiometric } from '../../core/security/biometrics';
+import { AppButton, AppModal, WaffiLogoMark } from '../../core/designsystem/components';
+import { useLedger } from '../../state/LedgerContext';
+
+export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = ({
+  open,
+  onClose,
+}) => {
+  const { snapshot, db, settingsRepo, setActiveOverlay, showToast, lockApp } = useLedger();
+  const settings = snapshot.app_settings;
+  const lang = settings.language;
+  const isAr = lang === Language.AR;
+
+  const [businessName, setBusinessName] = useState(settings.businessName);
+  const [newPin, setNewPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [bioLoading, setBioLoading] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const handleSaveBusinessName = () => {
+    settingsRepo.updateSettings({ businessName: businessName.trim() });
+    showToast(isAr ? 'تم تحديث اسم النشاط' : 'Business name saved', 'success');
+  };
+
+  const handleSetPin = async () => {
+    setPinError('');
+    const normalized = normalizeArabicDigits(newPin).trim();
+    if (!/^\d{4,6}$/.test(normalized)) {
+      setPinError(isAr ? 'أدخل رمزاً من 4 إلى 6 أرقام.' : 'Enter a 4 to 6 digit PIN.');
+      return;
+    }
+    const hashed = await hashPin(normalized);
+    settingsRepo.updateSettings({
+      appLockEnabled: true,
+      appLockPinHash: hashed,
+    });
+    setNewPin('');
+    showToast(isAr ? 'تم تفعيل قفل التطبيق برمز PIN بنجاح' : 'App PIN lock enabled', 'success');
+  };
+
+  const handleDisablePin = () => {
+    const keepLockForBio = Boolean(settings.biometricEnabled);
+    settingsRepo.updateSettings({
+      appLockEnabled: keepLockForBio,
+      appLockPinHash: undefined,
+    });
+    showToast(
+      isAr ? 'تم إيقاف رمز PIN' : 'PIN code disabled',
+      'info'
+    );
+  };
+
+  const handleToggleBiometric = async () => {
+    setPinError('');
+    if (settings.biometricEnabled) {
+      const keepLockForPin = Boolean(settings.appLockPinHash);
+      settingsRepo.updateSettings({
+        biometricEnabled: false,
+        biometricCredentialId: undefined,
+        appLockEnabled: keepLockForPin,
+      });
+      showToast(
+        isAr ? 'تم إيقاف فتح التطبيق ببصمة الإصبع' : 'Biometric unlock disabled',
+        'info'
+      );
+      return;
+    }
+
+    setBioLoading(true);
+    try {
+      const res = await enrollBiometric(settings.businessName || 'Waffi');
+      if (!res.success) {
+        setPinError(
+          res.error ||
+            (isAr ? 'تعذر تفعيل المصادقة البيومترية.' : 'Could not enroll biometrics.')
+        );
+        return;
+      }
+      settingsRepo.updateSettings({
+        appLockEnabled: true,
+        biometricEnabled: true,
+        biometricCredentialId: res.credentialId,
+      });
+      showToast(
+        isAr
+          ? 'تم تفعيل فتح التطبيق ببصمة الإصبع / المصادقة البيومترية بنجاح'
+          : 'Fingerprint / biometric unlock enabled',
+        'success'
+      );
+    } finally {
+      setBioLoading(false);
+    }
+  };
+
+  const handleResetAll = () => {
+    db.runInTransaction((draft) => {
+      const empty = createEmptySnapshot();
+      draft.accounts = [];
+      draft.ledger_transactions = [];
+      draft.attachments = [];
+      draft.cash_accounts = [];
+      draft.payment_promises = [];
+      draft.reminders = [];
+      draft.debt_receipts = [];
+      draft.app_settings = {
+        ...empty.app_settings,
+        onboardingCompleted: true,
+        language: settings.language,
+        defaultCurrency: settings.defaultCurrency,
+        theme: settings.theme,
+      };
+    });
+    setConfirmReset(false);
+    showToast(isAr ? 'تم مسح جميع البيانات المحلية' : 'Local ledger cleared', 'info');
+  };
+
+  return (
+    <AppModal
+      open={open}
+      onClose={onClose}
+      title={isAr ? 'الإعدادات والتفضيلات' : 'Settings & Preferences'}
+      subtitle={
+        isAr
+          ? 'تخصيص اللغة، العملة الافتراضية، المظهر، الأمان، والنسخ الاحتياطي'
+          : 'Configure language, currency, appearance, security, and backups'
+      }
+      size="lg"
+    >
+      <div className="space-y-5">
+        {/* Business Name */}
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {isAr ? 'اسم النشاط التجاري' : 'Business Name'}
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={businessName}
+              onChange={(e) => setBusinessName(e.target.value)}
+              placeholder={isAr ? 'مثال: مؤسسة الأمانة' : 'Your shop or business name'}
+              className="flex-1 min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100"
+            />
+            <AppButton size="sm" onClick={handleSaveBusinessName}>
+              {isAr ? 'حفظ' : 'Save'}
+            </AppButton>
+          </div>
+        </div>
+
+        {/* Language & Theme */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <Globe className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />
+              <span>{isAr ? 'اللغة واتجاه الواجهة' : 'Language & Direction'}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => settingsRepo.updateSettings({ language: Language.AR })}
+                className={`min-h-[38px] text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
+                  lang === Language.AR
+                    ? 'bg-[#0B3D2E] text-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                العربية (RTL)
+              </button>
+              <button
+                type="button"
+                onClick={() => settingsRepo.updateSettings({ language: Language.EN })}
+                className={`min-h-[38px] text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
+                  lang === Language.EN
+                    ? 'bg-[#0B3D2E] text-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                English (LTR)
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {settings.theme === ThemeMode.DARK ? (
+                <Moon className="w-4 h-4 text-[#C9A227]" />
+              ) : (
+                <Sun className="w-4 h-4 text-[#C9A227]" />
+              )}
+              <span>{isAr ? 'مظهر التطبيق' : 'Appearance'}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => settingsRepo.updateSettings({ theme: ThemeMode.LIGHT })}
+                className={`min-h-[38px] text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
+                  settings.theme === ThemeMode.LIGHT
+                    ? 'bg-[#0B3D2E] text-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {isAr ? 'فاتح' : 'Light'}
+              </button>
+              <button
+                type="button"
+                onClick={() => settingsRepo.updateSettings({ theme: ThemeMode.DARK })}
+                className={`min-h-[38px] text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
+                  settings.theme === ThemeMode.DARK
+                    ? 'bg-[#0B3D2E] text-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {isAr ? 'داكن' : 'Dark'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Default Currency */}
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {isAr ? 'العملة الافتراضية للحسابات الجديدة' : 'Default Currency for New Accounts'}
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {ALL_CURRENCIES.map((c) => {
+              const active = settings.defaultCurrency === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => settingsRepo.updateSettings({ defaultCurrency: c as Currency })}
+                  className={`min-h-[42px] px-3 py-2 text-xs font-semibold rounded-xl border cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[#0B3D2E] text-white border-[#C9A227]'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {c} · {isAr ? CURRENCY_CONFIGS[c].symbolAr : CURRENCY_CONFIGS[c].symbolEn}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* App Lock PIN & Biometric Fingerprint Authentication */}
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+              <Lock className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />
+              <span>
+                {isAr
+                  ? 'قفل التطبيق والمصادقة البيومترية (بصمة الإصبع)'
+                  : 'App Lock & Biometric Fingerprint'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {settings.appLockEnabled &&
+                (Boolean(settings.appLockPinHash) || Boolean(settings.biometricEnabled)) && (
+                  <AppButton
+                    size="sm"
+                    variant="outline"
+                    icon={<Lock className="w-3.5 h-3.5" />}
+                    onClick={lockApp}
+                  >
+                    {isAr ? 'قفل الآن' : 'Lock Now'}
+                  </AppButton>
+                )}
+              {Boolean(settings.appLockPinHash) && (
+                <AppButton size="sm" variant="ghost" onClick={handleDisablePin}>
+                  {isAr ? 'إلغاء PIN' : 'Remove PIN'}
+                </AppButton>
+              )}
+            </div>
+          </div>
+
+          {/* Biometric Fingerprint Row */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/90">
+            <div className="flex items-start gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#0B3D2E]/10 dark:bg-[#0B3D2E]/40 text-[#0B3D2E] dark:text-[#C9A227] flex items-center justify-center shrink-0">
+                <Fingerprint className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <span>
+                    {isAr
+                      ? 'فتح التطبيق ببصمة الإصبع / المصادقة البيومترية'
+                      : 'Fingerprint / Biometric Unlock'}
+                  </span>
+                  {settings.biometricEnabled && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                      <CheckCircle2 className="w-3 h-3" />
+                      {isAr ? 'مفعّل' : 'Active'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isAr
+                    ? 'افتح التطبيق بسرعة وأمان باستخدام مستشعر البصمة أو التعرف البيومتري في جهازك.'
+                    : 'Unlock quickly and securely using your device fingerprint or biometric sensor.'}
+                </p>
+              </div>
+            </div>
+
+            <AppButton
+              size="sm"
+              variant={settings.biometricEnabled ? 'outline' : 'primary'}
+              disabled={bioLoading}
+              icon={<Fingerprint className="w-3.5 h-3.5" />}
+              onClick={handleToggleBiometric}
+            >
+              {bioLoading
+                ? isAr
+                  ? 'جارٍ التسجيل...'
+                  : 'Enrolling...'
+                : settings.biometricEnabled
+                ? isAr
+                  ? 'إيقاف البصمة'
+                  : 'Disable Biometrics'
+                : isAr
+                ? 'تفعيل البصمة'
+                : 'Enable Fingerprint'}
+            </AppButton>
+          </div>
+
+          {/* PIN Code Input Row */}
+          <div className="flex gap-2">
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={newPin}
+              onChange={(e) => {
+                setNewPin(e.target.value);
+                setPinError('');
+              }}
+              placeholder={
+                settings.appLockPinHash
+                  ? isAr
+                    ? 'تغيير رمز القفل PIN (4-6 أرقام)'
+                    : 'Change PIN (4-6 digits)'
+                  : isAr
+                  ? 'تعيين رمز قفل PIN احتياطي (4-6 أرقام)'
+                  : 'Set PIN (4-6 digits)'
+              }
+              className="flex-1 min-h-[42px] px-3 py-2 text-sm font-num bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl"
+            />
+            <AppButton size="sm" variant="outline" onClick={handleSetPin}>
+              {isAr ? 'حفظ PIN' : 'Set PIN'}
+            </AppButton>
+          </div>
+          {pinError && <p className="text-xs text-red-600 dark:text-red-400">{pinError}</p>}
+        </div>
+
+        {/* حول التطبيق — About App Section */}
+        <div className="p-4 rounded-2xl bg-[#0B3D2E]/5 dark:bg-[#0B3D2E]/25 border border-[#C9A227]/60 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-[#0B3D2E] dark:text-[#C9A227]">
+              <Info className="w-4 h-4" />
+              <span>{isAr ? 'حول التطبيق' : 'About App'}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveOverlay('about')}
+              className="text-xs font-bold text-[#0B3D2E] dark:text-[#C9A227] hover:underline cursor-pointer"
+            >
+              {isAr ? 'تواصل معنا / عرض التفاصيل' : 'Contact Us / View About'}
+            </button>
+          </div>
+
+          <div className="flex items-start gap-3.5">
+            <WaffiLogoMark size={48} />
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-extrabold text-[#0B3D2E] dark:text-white">
+                  Waffi - وفّي
+                </span>
+                <span className="text-xs font-extrabold text-[#C9A227]">
+                  وفّي .. دينك واضح
+                </span>
+              </div>
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-relaxed">
+                تطبيق وفّي لتحصيل الديون وإدارة حسابات العملاء متعدد العملات
+              </p>
+              <div className="text-[11px] font-num text-slate-500 dark:text-slate-400">
+                v1.0.0
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Backup & Clear */}
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <AppButton
+            fullWidth
+            variant="primary"
+            icon={<Database className="w-4 h-4" />}
+            onClick={() => setActiveOverlay('backup')}
+          >
+            {isAr ? 'إدارة النسخ الاحتياطي والاستعادة' : 'Manage Backup & Restore'}
+          </AppButton>
+
+          {!confirmReset ? (
+            <AppButton
+              fullWidth
+              variant="ghost"
+              className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+              icon={<Trash2 className="w-4 h-4" />}
+              onClick={() => setConfirmReset(true)}
+            >
+              {isAr ? 'مسح كافة البيانات المحلية' : 'Clear All Local Data'}
+            </AppButton>
+          ) : (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-red-700 dark:text-red-300">
+                {isAr
+                  ? 'هل أنت متأكد من مسح كل الحسابات والحركات؟'
+                  : 'Clear all local accounts and transactions?'}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <AppButton size="sm" variant="outline" onClick={() => setConfirmReset(false)}>
+                  {isAr ? 'تراجع' : 'Cancel'}
+                </AppButton>
+                <AppButton size="sm" variant="danger" onClick={handleResetAll}>
+                  {isAr ? 'تأكيد المسح' : 'Confirm Clear'}
+                </AppButton>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </AppModal>
+  );
+};

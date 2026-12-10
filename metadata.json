@@ -1,0 +1,6 @@
+{
+  "name": "مِيزان — دفتر الحسابات والمديونيات",
+  "description": "تطبيق محلي لإدارة الحسابات والمديونيات والتحصيل والمصروفات والخزائن بواجهة عربية RTL، مع كشف حساب PDF ونسخ احتياطي واستعادة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
