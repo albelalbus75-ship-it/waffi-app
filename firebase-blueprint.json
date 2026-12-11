@@ -1,0 +1,368 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Waffi user workspace profile and preferences (strictly owner-private).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "businessName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"]
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "enum": ["SAR", "USD", "YER"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "defaultCurrency", "language", "theme", "createdAt", "updatedAt"]
+    },
+    "LedgerAccount": {
+      "title": "LedgerAccount",
+      "description": "Customer, supplier, expense, or revenue account belonging to a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "type": {
+          "type": "string",
+          "enum": ["CUSTOMER", "SUPPLIER", "EXPENSE_ACCOUNT", "REVENUE_ACCOUNT", "GENERAL", "PERSONAL"]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["SAR", "USD", "YER"]
+        },
+        "enabledCurrencies": {
+          "type": "array"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "lastFollowUpAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "type", "currency", "archived", "createdAt", "updatedAt"]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "Single currency financial entry (debt, payment, income, expense, transfer, or opening balance).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sequenceNumber": {
+          "type": "number"
+        },
+        "accountId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["DEBT", "PAYMENT", "INCOME", "EXPENSE", "TRANSFER", "OPENING_BALANCE"]
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["FOR_ME", "ON_ME", "IN", "OUT"]
+        },
+        "amountMinor": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["SAR", "USD", "YER"]
+        },
+        "occurredAt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "cashAccountId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "toCashAccountId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deletedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "sequenceNumber", "type", "direction", "amountMinor", "currency", "occurredAt", "createdAt", "updatedAt"]
+    },
+    "CashAccount": {
+      "title": "CashAccount",
+      "description": "Cash vault, bank account, or e-wallet belonging to a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["CASH_VAULT", "BANK_ACCOUNT", "E_WALLET"]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["SAR", "USD", "YER"]
+        },
+        "openingBalanceMinor": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "type", "currency", "openingBalanceMinor", "archived", "createdAt", "updatedAt"]
+    },
+    "PaymentPromise": {
+      "title": "PaymentPromise",
+      "description": "Scheduled debt collection payment promise linked to an account.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "transactionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "amountMinor": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["SAR", "USD", "YER"]
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DUE_TODAY", "OVERDUE", "PROMISED", "PAID", "CANCELLED"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "accountId", "amountMinor", "currency", "dueDate", "status", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Follow-up reminder belonging to a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "dueAt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 40
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "dueAt", "completed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and workspace settings."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/LedgerAccount" },
+      "description": "User's private customer, supplier, expense, and revenue ledger accounts."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/LedgerTransaction" },
+      "description": "User's private financial transactions per currency."
+    },
+    "/users/{userId}/cashAccounts/{cashAccountId}": {
+      "schema": { "$ref": "#/entities/CashAccount" },
+      "description": "User's private cash vaults, bank accounts, and e-wallets."
+    },
+    "/users/{userId}/promises/{promiseId}": {
+      "schema": { "$ref": "#/entities/PaymentPromise" },
+      "description": "User's private scheduled payment promises."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "User's private collection and follow-up reminders."
+    }
+  }
+}

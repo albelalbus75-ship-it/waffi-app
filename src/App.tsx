@@ -8,10 +8,13 @@ import {
   Cloud,
   FileSpreadsheet,
   FolderKanban,
+  Headphones,
   Home,
   Info,
+  LogOut,
   Menu,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Users,
@@ -22,8 +25,13 @@ import {
 import { AppDestination, Language } from './domain/model/types';
 import { getStrings } from './core/i18n/strings';
 import { AppButton, AppModal, BrandLogo, WaffiLogoMark } from './core/designsystem/components';
+import { FirebaseErrorBoundary } from './core/firebase/FirebaseErrorBoundary';
 import { LedgerProvider, useLedger } from './state/LedgerContext';
-import { OnboardingScreen } from './feature/onboarding/OnboardingScreen';
+import { WaffiLoginScreen } from './feature/auth/WaffiLoginScreen';
+import {
+  ContactSupportModal,
+  DeveloperContactScreen,
+} from './feature/auth/DeveloperContactScreen';
 import { AppLockScreen } from './feature/lock/AppLockScreen';
 import { HomeScreen } from './feature/home/HomeScreen';
 import { AccountsScreen } from './feature/accounts/AccountsScreen';
@@ -44,30 +52,20 @@ import { GlobalSearchModal } from './feature/search/GlobalSearchModal';
 const AboutAppModal: React.FC<{
   open: boolean;
   onClose: () => void;
+  onOpenContactSupport: () => void;
   language: Language;
-}> = ({ open, onClose, language }) => {
+}> = ({ open, onClose, onOpenContactSupport, language }) => {
   const isAr = language === Language.AR;
-  const [showContactInfo, setShowContactInfo] = React.useState(false);
 
   return (
-    <AppModal
-      open={open}
-      onClose={() => {
-        setShowContactInfo(false);
-        onClose();
-      }}
-      title={isAr ? 'حول التطبيق' : 'About App'}
-      size="md"
-    >
+    <AppModal open={open} onClose={onClose} title={isAr ? 'حول التطبيق' : 'About App'} size="md">
       <div className="space-y-5 text-center py-3">
         <div className="flex flex-col items-center space-y-3">
           <WaffiLogoMark size={76} />
           <h2 className="text-2xl font-extrabold text-[#0B3D2E] dark:text-white tracking-tight">
             Waffi - وفّي
           </h2>
-          <div className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#0B3D2E] text-[#C9A227] border border-[#C9A227] text-xs font-extrabold">
-            وفّي .. دينك واضح
-          </div>
+          <div className="text-xs font-extrabold text-[#C9A227]">وفّي .. دينك واضح</div>
         </div>
 
         <div className="p-4 rounded-2xl bg-[#0B3D2E]/5 dark:bg-[#0B3D2E]/25 border border-[#C9A227]/50 text-center">
@@ -80,36 +78,18 @@ const AboutAppModal: React.FC<{
           {isAr ? 'رقم الإصدار:' : 'Version:'} <span className="font-num">v1.0.0</span>
         </div>
 
-        {showContactInfo && (
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
-            <div className="font-bold text-[#0B3D2E] dark:text-[#C9A227]">
-              {isAr ? 'نسعد بتواصلكم واقتراحاتكم' : 'We are happy to hear from you'}
-            </div>
-            <a
-              href="mailto:support@waffi.app"
-              className="inline-block font-num font-bold text-[#0B3D2E] dark:text-[#C9A227] hover:underline"
-            >
-              support@waffi.app
-            </a>
-          </div>
-        )}
-
         <div className="pt-1 flex flex-col sm:flex-row gap-2.5">
           <AppButton
             fullWidth
             variant="primary"
-            onClick={() => setShowContactInfo((prev) => !prev)}
+            onClick={() => {
+              onClose();
+              onOpenContactSupport();
+            }}
           >
             {isAr ? 'تواصل معنا' : 'Contact Us'}
           </AppButton>
-          <AppButton
-            fullWidth
-            variant="outline"
-            onClick={() => {
-              setShowContactInfo(false);
-              onClose();
-            }}
-          >
+          <AppButton fullWidth variant="outline" onClick={onClose}>
             {isAr ? 'إغلاق' : 'Close'}
           </AppButton>
         </div>
@@ -121,6 +101,13 @@ const AboutAppModal: React.FC<{
 const WaffiShell: React.FC = () => {
   const {
     snapshot,
+    authReady,
+    firebaseUser,
+    activeUser,
+    cloudSyncStatus,
+    completeLogin,
+    logoutUser,
+    triggerCloudSyncNow,
     activeTab,
     setActiveTab,
     selectedAccountId,
@@ -137,6 +124,7 @@ const WaffiShell: React.FC = () => {
   } = useLedger();
 
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
+  const [supportModalOpen, setSupportModalOpen] = useState(false);
 
   const settings = snapshot.app_settings;
   const lang = settings.language;
@@ -148,9 +136,30 @@ const WaffiShell: React.FC = () => {
     [snapshot.reminders]
   );
 
-  // First-run onboarding (local-first, no login required)
-  if (!settings.onboardingCompleted) {
-    return <OnboardingScreen />;
+  // Wait for Firebase Auth readiness before rendering login or workspace
+  if (!authReady) {
+    return (
+      <div
+        dir={isAr ? 'rtl' : 'ltr'}
+        className="min-h-[100dvh] bg-[#0B3D2E] text-white flex flex-col items-center justify-center gap-4 p-6"
+      >
+        <WaffiLogoMark size={64} />
+        <div className="text-lg font-extrabold tracking-tight">وَفّي - Waffi</div>
+        <div className="w-6 h-6 border-2 border-[#C9A227] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // Unified Login & First-Run Admin Setup Screen (Firebase Google Sign-In + Local Auth)
+  if (!activeUser) {
+    return (
+      <WaffiLoginScreen
+        businessName={settings.businessName}
+        biometricEnabled={Boolean(settings.biometricEnabled)}
+        biometricCredentialId={settings.biometricCredentialId}
+        onLoginSuccess={completeLogin}
+      />
+    );
   }
 
   // Optional App PIN / Biometric lock
@@ -221,6 +230,8 @@ const WaffiShell: React.FC = () => {
         return <ReportsLibraryScreen />;
       case 'backup':
         return <BackupScreen />;
+      case 'developer':
+        return <DeveloperContactScreen onBack={() => setActiveTab('home')} />;
       case 'account_statement':
         return <AccountStatementScreen />;
       default:
@@ -231,7 +242,7 @@ const WaffiShell: React.FC = () => {
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#F4F7FB] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row"
+      className="min-h-[100dvh] bg-[#F4F7FB] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row"
     >
       {/* Slide-over Side Menu Drawer (القائمة الجانبية: تحتوي على مكتبة التقارير، نوع الحساب، الإعدادات، وحول التطبيق) */}
       {sideMenuOpen && (
@@ -334,6 +345,28 @@ const WaffiShell: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setSideMenuOpen(false);
+                      setActiveTab('developer');
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition-colors cursor-pointer ${
+                      activeTab === 'developer'
+                        ? 'bg-[#0B3D2E] text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Headphones
+                      className={`w-4 h-4 ${
+                        activeTab === 'developer'
+                          ? 'text-[#C9A227]'
+                          : 'text-[#0B3D2E] dark:text-[#C9A227]'
+                      }`}
+                    />
+                    <span>{isAr ? 'الدعم الفني / المطور' : 'Developer & Support'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSideMenuOpen(false);
                       setActiveOverlay('about');
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -345,8 +378,49 @@ const WaffiShell: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 text-center text-[11px] text-slate-400 font-num">
-              Waffi v1.0.0
+            <div className="p-3.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 px-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    {activeUser.name}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {firebaseUser
+                      ? cloudSyncStatus === 'syncing'
+                        ? 'جارٍ المزامنة مع Firebase...'
+                        : cloudSyncStatus === 'synced'
+                        ? 'متصل بمزامنة Firebase'
+                        : 'حساب Firebase'
+                      : 'حساب محلي بدون إنترنت'}
+                  </div>
+                </div>
+                {firebaseUser && (
+                  <button
+                    type="button"
+                    onClick={() => void triggerCloudSyncNow()}
+                    title={isAr ? 'مزامنة الآن' : 'Sync now'}
+                    className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-[#0B3D2E] dark:text-[#C9A227] hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
+                      }`}
+                    />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSideMenuOpen(false);
+                  void logoutUser();
+                }}
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -419,6 +493,33 @@ const WaffiShell: React.FC = () => {
         </nav>
 
         <div className="p-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="flex items-center justify-between gap-2 px-2 py-1">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                {activeUser.name}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {firebaseUser
+                  ? cloudSyncStatus === 'syncing'
+                    ? 'جارٍ المزامنة...'
+                    : 'مزامنة Firebase نشطة'
+                  : 'وضع محلي'}
+              </div>
+            </div>
+            {firebaseUser && (
+              <button
+                type="button"
+                onClick={() => void triggerCloudSyncNow()}
+                title={isAr ? 'مزامنة Firebase الآن' : 'Sync Firebase'}
+                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#0B3D2E] dark:text-[#C9A227] hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${cloudSyncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                />
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -439,21 +540,33 @@ const WaffiShell: React.FC = () => {
               <span className="truncate">{s.common.settings}</span>
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setActiveOverlay('about')}
-            className="w-full min-h-[34px] px-2.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface"
-          >
-            <Info className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
-            <span className="truncate">{isAr ? 'حول التطبيق' : 'About App'}</span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('developer')}
+              className={`min-h-[34px] px-2 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer glass-6d-base ${
+                activeTab === 'developer' ? 'glass-6d-primary' : 'glass-6d-surface'
+              }`}
+            >
+              <Headphones className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
+              <span className="truncate">{isAr ? 'المطور' : 'Support'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void logoutUser()}
+              className="min-h-[34px] px-2 py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/60 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="truncate">{isAr ? 'خروج' : 'Sign Out'}</span>
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top App Bar (شريط العنوان) — Side Menu Trigger + Brand + Quick Actions */}
-        <header className="sticky top-0 z-30 h-14 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-b border-[#C9A227]/40 dark:border-[#0B3D2E] px-3 sm:px-6 flex items-center justify-between gap-2">
+        <header className="sticky top-0 z-30 min-h-14 pt-[env(safe-area-inset-top)] bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-b border-[#C9A227]/40 dark:border-[#0B3D2E] px-3 sm:px-6 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Side Menu Button (القائمة الجانبية) */}
             <button
@@ -610,7 +723,12 @@ const WaffiShell: React.FC = () => {
       <AboutAppModal
         open={activeOverlay === 'about'}
         onClose={() => setActiveOverlay(null)}
+        onOpenContactSupport={() => setSupportModalOpen(true)}
         language={lang}
+      />
+      <ContactSupportModal
+        isOpen={supportModalOpen}
+        onClose={() => setSupportModalOpen(false)}
       />
 
       {/* One-shot Toast Notifications */}
@@ -658,8 +776,10 @@ const WaffiShell: React.FC = () => {
 
 export default function App() {
   return (
-    <LedgerProvider>
-      <WaffiShell />
-    </LedgerProvider>
+    <FirebaseErrorBoundary>
+      <LedgerProvider>
+        <WaffiShell />
+      </LedgerProvider>
+    </FirebaseErrorBoundary>
   );
 }

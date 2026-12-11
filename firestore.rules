@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'albahri7755@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCurrency(val) {
+      return val in ['SAR', 'USD', 'YER'];
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function parentWorkspaceExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Blueprint validator: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'defaultCurrency', 'language', 'theme', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'businessName', 'role', 'defaultCurrency', 'language', 'theme', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 160
+        && isValidOptionalString(data, 'phone', 32)
+        && isValidOptionalString(data, 'businessName', 120)
+        && data.role in ['owner', 'admin']
+        && isValidCurrency(data.defaultCurrency)
+        && data.language in ['ar', 'en']
+        && data.theme in ['light', 'dark']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Blueprint validator: LedgerAccount
+    function isValidLedgerAccount(data, userId, accountId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'type', 'currency', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'phone', 'type', 'currency', 'enabledCurrencies', 'notes', 'archived', 'lastFollowUpAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == accountId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidOptionalString(data, 'phone', 32)
+        && data.type in ['CUSTOMER', 'SUPPLIER', 'EXPENSE_ACCOUNT', 'REVENUE_ACCOUNT', 'GENERAL', 'PERSONAL']
+        && isValidCurrency(data.currency)
+        && (!('enabledCurrencies' in data) || (
+          data.enabledCurrencies is list
+          && data.enabledCurrencies.size() >= 1
+          && data.enabledCurrencies.size() <= 3
+          && data.enabledCurrencies.hasOnly(['SAR', 'USD', 'YER'])
+        ))
+        && isValidOptionalString(data, 'notes', 500)
+        && data.archived is bool
+        && isValidOptionalString(data, 'lastFollowUpAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Blueprint validator: LedgerTransaction
+    function isValidLedgerTransaction(data, userId, transactionId) {
+      return data.keys().hasAll(['id', 'ownerId', 'sequenceNumber', 'type', 'direction', 'amountMinor', 'currency', 'occurredAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'sequenceNumber', 'accountId', 'type', 'direction', 'amountMinor', 'currency', 'occurredAt', 'note', 'cashAccountId', 'toCashAccountId', 'deletedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == transactionId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.sequenceNumber is int && data.sequenceNumber >= 0
+        && isValidOptionalString(data, 'accountId', 128)
+        && data.type in ['DEBT', 'PAYMENT', 'INCOME', 'EXPENSE', 'TRANSFER', 'OPENING_BALANCE']
+        && data.direction in ['FOR_ME', 'ON_ME', 'IN', 'OUT']
+        && data.amountMinor is int && data.amountMinor >= 0
+        && isValidCurrency(data.currency)
+        && data.occurredAt is string && data.occurredAt.size() >= 8 && data.occurredAt.size() <= 40
+        && isValidOptionalString(data, 'note', 500)
+        && isValidOptionalString(data, 'cashAccountId', 128)
+        && isValidOptionalString(data, 'toCashAccountId', 128)
+        && isValidOptionalString(data, 'deletedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Blueprint validator: CashAccount
+    function isValidCashAccount(data, userId, cashAccountId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'type', 'currency', 'openingBalanceMinor', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'type', 'currency', 'openingBalanceMinor', 'notes', 'archived', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == cashAccountId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.type in ['CASH_VAULT', 'BANK_ACCOUNT', 'E_WALLET']
+        && isValidCurrency(data.currency)
+        && data.openingBalanceMinor is int
+        && isValidOptionalString(data, 'notes', 500)
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Blueprint validator: PaymentPromise
+    function isValidPaymentPromise(data, userId, promiseId) {
+      return data.keys().hasAll(['id', 'ownerId', 'accountId', 'amountMinor', 'currency', 'dueDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'accountId', 'transactionId', 'amountMinor', 'currency', 'dueDate', 'status', 'note', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == promiseId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 128
+        && isValidOptionalString(data, 'transactionId', 128)
+        && data.amountMinor is int && data.amountMinor >= 0
+        && isValidCurrency(data.currency)
+        && data.dueDate is string && data.dueDate.size() >= 8 && data.dueDate.size() <= 20
+        && data.status in ['DUE_TODAY', 'OVERDUE', 'PROMISED', 'PAID', 'CANCELLED']
+        && isValidOptionalString(data, 'note', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Blueprint validator: Reminder
+    function isValidReminder(data, userId, reminderId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'dueAt', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'accountId', 'title', 'dueAt', 'completed', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == reminderId
+        && isValidId(data.ownerId) && data.ownerId == userId
+        && isValidOptionalString(data, 'accountId', 128)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.dueAt is string && data.dueAt.size() >= 8 && data.dueAt.size() <= 40
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Master Workspace Profile Collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'owner'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'businessName', 'defaultCurrency', 'language', 'theme', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Accounts subcollection
+      match /accounts/{accountId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(accountId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(accountId)
+          && isValidLedgerAccount(incoming(), userId, accountId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isSignedIn()
+          && isValidId(userId) && isValidId(accountId)
+          && isValidLedgerAccount(incoming(), userId, accountId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isVerifiedOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'type', 'currency', 'enabledCurrencies', 'notes', 'archived', 'lastFollowUpAt', 'updatedAt'])
+              && parentWorkspaceExists(userId)
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(accountId) && (isVerifiedOwner(userId) || isAdmin());
+      }
+
+      // Transactions subcollection
+      match /transactions/{transactionId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(transactionId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(transactionId)
+          && isValidLedgerTransaction(incoming(), userId, transactionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isSignedIn()
+          && isValidId(userId) && isValidId(transactionId)
+          && isValidLedgerTransaction(incoming(), userId, transactionId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isVerifiedOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['sequenceNumber', 'accountId', 'type', 'direction', 'amountMinor', 'currency', 'occurredAt', 'note', 'cashAccountId', 'toCashAccountId', 'deletedAt', 'updatedAt'])
+              && parentWorkspaceExists(userId)
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(transactionId) && (isVerifiedOwner(userId) || isAdmin());
+      }
+
+      // Cash Accounts subcollection
+      match /cashAccounts/{cashAccountId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(cashAccountId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(cashAccountId)
+          && isValidCashAccount(incoming(), userId, cashAccountId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isSignedIn()
+          && isValidId(userId) && isValidId(cashAccountId)
+          && isValidCashAccount(incoming(), userId, cashAccountId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isVerifiedOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'currency', 'openingBalanceMinor', 'notes', 'archived', 'updatedAt'])
+              && parentWorkspaceExists(userId)
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(cashAccountId) && (isVerifiedOwner(userId) || isAdmin());
+      }
+
+      // Payment Promises subcollection
+      match /promises/{promiseId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(promiseId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(promiseId)
+          && isValidPaymentPromise(incoming(), userId, promiseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isSignedIn()
+          && isValidId(userId) && isValidId(promiseId)
+          && isValidPaymentPromise(incoming(), userId, promiseId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isVerifiedOwner(userId)
+              && !(existing().status in ['PAID', 'CANCELLED'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'transactionId', 'amountMinor', 'currency', 'dueDate', 'status', 'note', 'updatedAt'])
+              && parentWorkspaceExists(userId)
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(promiseId) && (isVerifiedOwner(userId) || isAdmin());
+      }
+
+      // Reminders subcollection
+      match /reminders/{reminderId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(reminderId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(reminderId)
+          && isValidReminder(incoming(), userId, reminderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isSignedIn()
+          && isValidId(userId) && isValidId(reminderId)
+          && isValidReminder(incoming(), userId, reminderId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isVerifiedOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'title', 'dueAt', 'completed', 'updatedAt'])
+              && parentWorkspaceExists(userId)
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(reminderId) && (isVerifiedOwner(userId) || isAdmin());
+      }
+    }
+  }
+}

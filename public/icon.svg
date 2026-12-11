@@ -1,19 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="#0B3D2E" stroke="#C9A227" stroke-width="20"/>
-  <rect x="44" y="44" width="424" height="424" rx="90" stroke="#C9A227" stroke-width="6" stroke-opacity="0.35"/>
-  <path
-    d="M112 152L168 352L236 216L304 352L356 208"
-    stroke="#FFFFFF"
-    stroke-width="44"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <path
-    d="M280 272L332 332L416 144"
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 40 40" fill="none">
+  <!-- Deep Dark Green (#0B3D2E) Emblem with Royal Gold (#C9A227) Border — Identical to WaffiLogoMark -->
+  <rect
+    x="1.5"
+    y="1.5"
+    width="37"
+    height="37"
+    rx="11"
+    fill="#0B3D2E"
     stroke="#C9A227"
-    stroke-width="46"
+    stroke-width="2.2"
+  />
+  <!-- Subtle inner gold frame glow -->
+  <rect
+    x="4"
+    y="4"
+    width="32"
+    height="32"
+    rx="8.5"
+    stroke="#C9A227"
+    stroke-opacity="0.28"
+    stroke-width="1"
+  />
+  <!-- Bold Capital 'W' integrated with a rising Checkmark in Gold #C9A227 -->
+  <path
+    d="M8.5 13.5L13 27.5L18.5 17.5L23.5 27.5L32 11.5"
+    stroke="#C9A227"
+    stroke-width="3.4"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
-  <circle cx="416" cy="144" r="14" fill="#C9A227"/>
+  <!-- Crisp Checkmark Accent Wing at top-right of the W in White #FFFFFF -->
+  <path
+    d="M22.5 21.5L26 25L33.5 11"
+    stroke="#FFFFFF"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="32.5" cy="10.5" r="1.8" fill="#C9A227" />
 </svg>

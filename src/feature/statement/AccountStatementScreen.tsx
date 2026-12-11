@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  Download,
   Eye,
+  FileDown,
   FileSpreadsheet,
+  Image as ImageIcon,
   Maximize2,
   Minimize2,
   Palette,
@@ -203,6 +204,8 @@ export const AccountStatementScreen: React.FC = () => {
   const [toDate, setToDate] = useState('');
   const [selectedTheme, setSelectedTheme] = useState<StatementThemeOption>(STATEMENT_THEMES[0]);
   const [copied, setCopied] = useState(false);
+  const [exportingType, setExportingType] = useState<null | 'pdf' | 'png' | 'xlsx'>(null);
+  const statementDocRef = useRef<HTMLDivElement | null>(null);
 
   // Popup Preview Modal state — opens in a screen-fitting popup window with zoom & resize controls
   const [isPopupOpen, setIsPopupOpen] = useState(true);
@@ -287,14 +290,72 @@ export const AccountStatementScreen: React.FC = () => {
     StatementPdfExporter.printPdf();
   };
 
-  const handleDownload = () => {
-    if (statements.length === 0) return;
-    StatementPdfExporter.downloadStatementHtml({
-      statements,
-      appName: s.appName,
-      businessName: snapshot.app_settings.businessName,
-      language: lang,
-    });
+  const handleDownloadPdf = async () => {
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('pdf');
+    try {
+      await StatementPdfExporter.downloadStatementPdf({
+        element: statementDocRef.current,
+        statements,
+      });
+      showToast(
+        isAr ? 'تم حفظ كشف الحساب بصيغة PDF بنجاح' : 'Account statement saved as PDF',
+        'success'
+      );
+    } catch {
+      showToast(
+        isAr ? 'تعذر إنشاء ملف PDF، يمكنك استخدام خيار الطباعة.' : 'Failed to create PDF file.',
+        'error'
+      );
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleDownloadImage = async () => {
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('png');
+    try {
+      await StatementPdfExporter.downloadStatementImage({
+        element: statementDocRef.current,
+        statements,
+      });
+      showToast(
+        isAr ? 'تم تصدير كشف الحساب كصورة PNG بنجاح' : 'Account statement exported as PNG',
+        'success'
+      );
+    } catch {
+      showToast(
+        isAr ? 'تعذر تصدير الصورة حالياً.' : 'Failed to export PNG image.',
+        'error'
+      );
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleDownloadExcel = () => {
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('xlsx');
+    try {
+      StatementPdfExporter.downloadStatementExcel({
+        statements,
+        appName: s.appName,
+        businessName: snapshot.app_settings.businessName,
+        language: lang,
+      });
+      showToast(
+        isAr ? 'تم تصدير كشف الحساب بصيغة Excel بنجاح' : 'Account statement exported to Excel',
+        'success'
+      );
+    } catch {
+      showToast(
+        isAr ? 'تعذر تصدير ملف إكسل.' : 'Failed to export Excel file.',
+        'error'
+      );
+    } finally {
+      setExportingType(null);
+    }
   };
 
   const handleShare = async () => {
@@ -379,10 +440,10 @@ export const AccountStatementScreen: React.FC = () => {
 
   const popupSizeClass =
     windowSize === 'fullscreen'
-      ? 'w-screen h-screen max-w-none max-h-none rounded-none'
+      ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none'
       : windowSize === 'compact'
-      ? 'w-full max-w-2xl max-h-[82vh] rounded-3xl'
-      : 'w-full max-w-5xl max-h-[90vh] rounded-3xl';
+      ? 'w-full max-w-2xl max-h-[82dvh] rounded-3xl'
+      : 'w-full max-w-5xl max-h-[90dvh] rounded-3xl';
 
   return (
     <div className="space-y-4">
@@ -530,7 +591,46 @@ export const AccountStatementScreen: React.FC = () => {
               icon={<Eye className="w-3.5 h-3.5" />}
               onClick={() => setIsPopupOpen(true)}
             >
-              {isAr ? 'معاينة الكشف في نافذة منبثقة' : 'Popup Statement Preview'}
+              {isAr ? 'معاينة الكشف' : 'Preview Statement'}
+            </AppButton>
+            <AppButton
+              size="sm"
+              variant="primary"
+              disabled={exportingType !== null}
+              icon={<FileDown className="w-3.5 h-3.5" />}
+              onClick={() => void handleDownloadPdf()}
+            >
+              {exportingType === 'pdf'
+                ? isAr
+                  ? 'جارٍ الحفظ...'
+                  : 'Saving...'
+                : isAr
+                ? 'حفظ PDF'
+                : 'Save PDF'}
+            </AppButton>
+            <AppButton
+              size="sm"
+              variant="outline"
+              disabled={exportingType !== null}
+              icon={<ImageIcon className="w-3.5 h-3.5" />}
+              onClick={() => void handleDownloadImage()}
+            >
+              {exportingType === 'png'
+                ? isAr
+                  ? 'جارٍ التصدير...'
+                  : 'Exporting...'
+                : isAr
+                ? 'تصدير صورة'
+                : 'Image'}
+            </AppButton>
+            <AppButton
+              size="sm"
+              variant="outline"
+              disabled={exportingType !== null}
+              icon={<FileSpreadsheet className="w-3.5 h-3.5" />}
+              onClick={handleDownloadExcel}
+            >
+              {isAr ? 'تصدير إكسل' : 'Excel'}
             </AppButton>
             <AppButton
               size="sm"
@@ -538,15 +638,7 @@ export const AccountStatementScreen: React.FC = () => {
               icon={<Printer className="w-3.5 h-3.5" />}
               onClick={handlePrint}
             >
-              {isAr ? 'طباعة / PDF' : 'PDF / Print'}
-            </AppButton>
-            <AppButton
-              size="sm"
-              variant="outline"
-              icon={<Download className="w-3.5 h-3.5" />}
-              onClick={handleDownload}
-            >
-              {isAr ? 'تنزيل' : 'Download'}
+              {isAr ? 'طباعة' : 'Print'}
             </AppButton>
             <AppButton
               size="sm"
@@ -609,9 +701,14 @@ export const AccountStatementScreen: React.FC = () => {
         })}
       </div>
 
-      {/* Hidden printable container when popup is closed so window.print() always works */}
+      {/* Offscreen printable & exportable container when popup is closed so PDF/Image/Print always work */}
       {!isPopupOpen && (
-        <div id="mizan-pdf-statement" dir={isAr ? 'rtl' : 'ltr'} className="hidden print:block">
+        <div
+          ref={statementDocRef}
+          id="mizan-pdf-statement"
+          dir={isAr ? 'rtl' : 'ltr'}
+          className="fixed -left-[10000px] top-0 w-[880px] pointer-events-none opacity-0 print:static print:opacity-100 print:w-full"
+        >
           {renderUnifiedDocument()}
         </div>
       )}
@@ -742,20 +839,52 @@ export const AccountStatementScreen: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={handlePrint}
-                    className="min-h-[34px] px-3 rounded-xl flex items-center justify-center gap-1 text-xs font-bold cursor-pointer glass-6d-base glass-6d-primary"
+                    disabled={exportingType !== null}
+                    onClick={() => void handleDownloadPdf()}
+                    title={isAr ? 'حفظ الكشف بصيغة PDF' : 'Save Statement as PDF'}
+                    className="min-h-[34px] px-2.5 rounded-xl flex items-center justify-center gap-1 text-xs font-bold cursor-pointer glass-6d-base glass-6d-primary disabled:opacity-60"
                   >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'PDF / طباعة' : 'Print'}</span>
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span>
+                      {exportingType === 'pdf'
+                        ? isAr
+                          ? 'جارٍ الحفظ...'
+                          : 'Saving...'
+                        : isAr
+                        ? 'حفظ PDF'
+                        : 'PDF'}
+                    </span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={handleDownload}
-                    title={isAr ? 'تنزيل' : 'Download'}
+                    disabled={exportingType !== null}
+                    onClick={() => void handleDownloadImage()}
+                    title={isAr ? 'تصدير كصورة PNG' : 'Export as PNG Image'}
+                    className="min-h-[34px] px-2.5 rounded-xl flex items-center justify-center gap-1 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface disabled:opacity-60"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{isAr ? 'صورة' : 'PNG'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={exportingType !== null}
+                    onClick={handleDownloadExcel}
+                    title={isAr ? 'تصدير إلى Excel' : 'Export to Excel'}
+                    className="min-h-[34px] px-2.5 rounded-xl flex items-center justify-center gap-1 text-xs font-bold cursor-pointer glass-6d-base glass-6d-surface disabled:opacity-60"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{isAr ? 'إكسل' : 'Excel'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrint}
+                    title={isAr ? 'طباعة' : 'Print'}
                     className="min-w-[34px] min-h-[34px] px-2 rounded-xl flex items-center justify-center cursor-pointer glass-6d-base glass-6d-surface"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Printer className="w-3.5 h-3.5" />
                   </button>
 
                   <button
@@ -794,6 +923,7 @@ export const AccountStatementScreen: React.FC = () => {
             {/* Scrollable & Zoomable Unified Statement Viewport */}
             <div className="flex-1 overflow-auto p-3 sm:p-6 flex justify-center items-start">
               <div
+                ref={statementDocRef}
                 id="mizan-pdf-statement"
                 dir={isAr ? 'rtl' : 'ltr'}
                 style={{

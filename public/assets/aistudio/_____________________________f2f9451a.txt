@@ -1,0 +1,1381 @@
+/**
+ * ==============================================================================
+ * 🌟 Auth & Developer Contact Standalone Module (شاشة الدخول ومعلومات الاتصال الموحدة)
+ * ==============================================================================
+ * موديول متكامل وقائم بذاته 100% بدون أي تبعيات خارجية (Standalone & Zero-Dependency).
+ * يمكنك نسخ هذا الملف كاملاً ولصقه في أي مشروع React / Next.js / Vite جديد،
+ * وسيعمل مباشرة دون الحاجة لأي ملفات إضافية سوى (react و lucide-react).
+ *
+ * 📦 المحتويات:
+ * 1. نظام تشفير كلمات المرور SHA-256 مدمج باستخدام متصفح الويب الأصلي (Native SubtleCrypto).
+ * 2. تخزين محلي ذكي (LocalStorage) يدعم العمل 100% بدون إنترنت (Offline-First).
+ * 3. معالج تهيئة حساب المدير لأول مرة (First-Run Admin Setup Wizard).
+ * 4. شاشة تسجيل دخول فاخرة مزدوجة (كلمة مرور + لوحة PIN رقمية للمس).
+ * 5. شاشة وبطاقة معلومات الاتصال بالمطور (المهندس بلال البحري) مع أزرار واتصال واتساب فورية.
+ * 6. نافذة منبثقة مدمجة للدعم الفني (Contact Support Modal).
+ * ==============================================================================
+ */
+
+import React, { useState, useEffect } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Award,
+  BadgeCheck,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Copy,
+  Delete,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Fuel,
+  Globe,
+  Headphones,
+  KeyRound,
+  Layers,
+  Lock,
+  MessageCircle,
+  Phone,
+  PhoneCall,
+  Receipt,
+  Share2,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  User,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+
+/* ==========================================================================
+   1. TYPES & DATA MODELS (الأنماط وتعريف البيانات)
+   ========================================================================== */
+
+export type UserRole = 'admin' | 'cashier' | 'accountant' | 'warehouse' | 'custom';
+
+export interface AppUser {
+  id: string;
+  name: string;
+  username: string;
+  password_hash: string;
+  pin_code?: string;
+  phone?: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string;
+  avatar_color?: string;
+}
+
+export interface DeveloperPhone {
+  id: string;
+  number: string;
+  display: string;
+  carrier: string;
+  whatsappUrl: string;
+  callUrl: string;
+  isPrimary?: boolean;
+}
+
+export interface SystemShowcaseItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  badge: string;
+  iconType: 'pos' | 'accounting' | 'fuel' | 'hr';
+  features: string[];
+}
+
+export interface DeveloperProfile {
+  name: string;
+  englishName: string;
+  title: string;
+  initials: string;
+  logoUrl: string;
+  website: string;
+  aboutText: string;
+  phones: DeveloperPhone[];
+  socialLinks: {
+    website: string;
+    facebook: string;
+    instagram: string;
+    whatsapp1: string;
+    whatsapp2: string;
+  };
+  systems: SystemShowcaseItem[];
+}
+
+/* ==========================================================================
+   2. DEFAULT DEVELOPER DATA (بيانات المطور ومعلومات الاتصال الرسمية)
+   ========================================================================== */
+
+export const DEFAULT_DEVELOPER_PROFILE: DeveloperProfile = {
+  name: 'المهندس والمحاسب بلال البحري',
+  englishName: 'BELAL ALBAHRI',
+  title: 'المهندس والمحاسب / مصمم ومطور الأنظمة المحاسبية والإدارية',
+  initials: 'BB',
+  logoUrl: '/albahri-logo.jpg',
+  website: 'https://matjarproye.netlify.app',
+  aboutText:
+    'مهندس برمجيات ومحاسب مالي متخصص في هندسة وتصميم الأنظمة المحاسبية والإدارية، حلول نقاط البيع السريعة (POS)، وأنظمة إدارة محطات الوقود والنفط، مع التركيز على الأداء الفائق والسهولة والعمل دون اتصال بالإنترنت (Offline-First).',
+  phones: [
+    {
+      id: 'phone_1',
+      number: '775526937',
+      display: '775 526 937',
+      carrier: 'يمن موبايل (Yemen Mobile)',
+      whatsappUrl:
+        'https://wa.me/967775526937?text=' +
+        encodeURIComponent('السلام عليكم مهندس بلال، أود الاستفسار بخصوص النظام المحاسبي.'),
+      callUrl: 'tel:00967775526937',
+      isPrimary: true,
+    },
+    {
+      id: 'phone_2',
+      number: '718093309',
+      display: '718 093 309',
+      carrier: 'سبأفون / يو (SabaFon / YOU)',
+      whatsappUrl:
+        'https://wa.me/967718093309?text=' +
+        encodeURIComponent('السلام عليكم مهندس بلال، أود الاستفسار بخصوص النظام.'),
+      callUrl: 'tel:00967718093309',
+    },
+  ],
+  socialLinks: {
+    website: 'https://matjarproye.netlify.app',
+    facebook: 'https://www.facebook.com/share/1dEeFtoxf4/',
+    instagram: 'https://www.instagram.com/b9e7al_albahri',
+    whatsapp1: 'https://wa.me/967775526937',
+    whatsapp2: 'https://wa.me/967718093309',
+  },
+  systems: [
+    {
+      id: 'matjar_pro',
+      title: 'متجر برو (Matjar Pro POS)',
+      subtitle: 'نظام إدارة المبيعات ونقاط البيع السريعة والمخزون',
+      description: 'حل برمجي فائق السرعة لكاشير المبيعات، الفواتير الحرارية، كود QR، وإدارة المخزون.',
+      badge: 'الأكثر طلباً للمحلات والمطاعم',
+      iconType: 'pos',
+      features: ['طباعة حرارية 72/80 مم', 'باركود سريع', 'جرد مخزني فوري', 'عمل بدون إنترنت'],
+    },
+    {
+      id: 'alostaz_accounting',
+      title: 'الأستاذ المحاسبي الشامل',
+      subtitle: 'نظام محاسبي وإداري متكامل للشركات والمؤسسات',
+      description: 'دليل حسابات شجري، قيود يومية، ميزان مراجعة، أرباح وخسائر، وحاسبة الزكاة الشرعية.',
+      badge: 'إصدار الشركات والمؤسسات',
+      iconType: 'accounting',
+      features: ['شجرة حسابات متعددة المستويات', 'تقارير مالية تفصيلية', 'أصول ثابتة وإهلاك', 'ربط الفروع'],
+    },
+    {
+      id: 'fuel_station_pro',
+      title: 'نظام إدارة محطات الوقود والنفط',
+      subtitle: 'حسابات طرمبات البترول والديزل والخزانات والورديات',
+      description: 'منظومة دقيقة لإدارة قراءات العدادات، العجز والفائض، وحسابات الوكلاء والموردين.',
+      badge: 'متخصص للمحطات والمشتقات',
+      iconType: 'fuel',
+      features: ['معايرة الطرمبات اليومية', 'جرد الخزانات', 'حسابات الوكلاء', 'ورديات وتصفية الكاش'],
+    },
+    {
+      id: 'payroll_hr',
+      title: 'نظام المرتبات والأجور والموظفين',
+      subtitle: 'مسير الرواتب، السلف، المكافآت، والخصومات والغياب',
+      description: 'إدارة متكاملة لبيانات الموظفين، مسيرات الرواتب الشهرية، والربط بالدليل المحاسبي.',
+      badge: 'إدارة شؤون الموظفين',
+      iconType: 'hr',
+      features: ['مسير رواتب آلي', 'سلف وقروض نقدية', 'بدلات ومكافآت', 'ربط آلي مع الصناديق'],
+    },
+  ],
+};
+
+/* ==========================================================================
+   3. CRYPTO & STORAGE ENGINE (محرك التشفير والتخزين المحلي المستقل)
+   ========================================================================== */
+
+const STORAGE_USERS_KEY = '__standalone_auth_users_v1__';
+const STORAGE_SESSION_KEY = '__standalone_auth_session_v1__';
+const AUTH_SALT = 'albahri_pos_sec_2026_salt';
+
+/** تشفير النص عبر SHA-256 بدون أي مكتبات خارجية */
+export async function hashSecret(secret: string): Promise<string> {
+  const enc = new TextEncoder();
+  const data = enc.encode(`${AUTH_SALT}_${secret.trim()}`);
+  if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle) {
+    const hashBuf = await window.crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuf));
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  let hash = 0;
+  for (let i = 0; i < data.length; i++) {
+    hash = (hash << 5) - hash + data[i];
+    hash |= 0;
+  }
+  return Math.abs(hash).toString(16);
+}
+
+/** قراءة المستخدمين المخزنين محلياً */
+export function getStoredUsers(): AppUser[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_USERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** حفظ المستخدمين */
+export function saveStoredUsers(users: AppUser[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(users));
+  } catch (e) {
+    console.error('Failed to save users', e);
+  }
+}
+
+/** قراءة جلسة المستخدم الحالي النشط */
+export function getActiveSessionUser(): AppUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** حفظ أو مسح جلسة المستخدم */
+export function saveActiveSessionUser(user: AppUser | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (user) {
+      localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(STORAGE_SESSION_KEY);
+    }
+  } catch (e) {
+    console.error('Failed to update session', e);
+  }
+}
+
+/* ==========================================================================
+   4. COMPONENT 1: LOGIN SCREEN (شاشة تسجيل الدخول ومعالج أول تشغيل)
+   ========================================================================== */
+
+export interface LoginScreenProps {
+  appName?: string;
+  storeName?: string;
+  logoUrl?: string;
+  onLoginSuccess?: (user: AppUser) => void;
+  onOpenContact?: () => void;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  appName = 'دفتر متجري (Matjar Pro)',
+  storeName = 'مؤسسة البحري التجارية',
+  logoUrl = '/albahri-logo.jpg',
+  onLoginSuccess,
+  onOpenContact,
+}) => {
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
+  const [isSetupMode, setIsSetupMode] = useState<boolean>(false);
+
+  // Login Mode State
+  const [loginMethod, setLoginMethod] = useState<'password' | 'pin'>('password');
+  const [selectedUser, setSelectedUser] = useState<string>('admin');
+  const [usernameInput, setUsernameInput] = useState<string>('admin');
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [pinDigits, setPinDigits] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isForgotModalOpen, setIsForgotModalOpen] = useState<boolean>(false);
+
+  // First-Run Setup Wizard State
+  const [setupFullName, setSetupFullName] = useState<string>('المهندس بلال البحري');
+  const [setupUsername, setSetupUsername] = useState<string>('admin');
+  const [setupPhone, setSetupPhone] = useState<string>('775526937');
+  const [setupPassword, setSetupPassword] = useState<string>('');
+  const [setupConfirmPassword, setSetupConfirmPassword] = useState<string>('');
+  const [setupPin, setSetupPin] = useState<string>('1234');
+  const [setupShowPassword, setSetupShowPassword] = useState<boolean>(false);
+
+  // تحميل المستخدمين والتحقق من حالة أول تشغيل
+  useEffect(() => {
+    const loadedUsers = getStoredUsers();
+    setUsers(loadedUsers);
+    if (loadedUsers.length === 0) {
+      setIsSetupMode(true);
+    } else {
+      setIsSetupMode(false);
+      setSelectedUser(loadedUsers[0]?.username || 'admin');
+      setUsernameInput(loadedUsers[0]?.username || 'admin');
+    }
+    const session = getActiveSessionUser();
+    if (session) setCurrentUser(session);
+  }, []);
+
+  // معالجة إنشاء حساب المدير لأول مرة
+  const handleSetupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    if (!setupFullName.trim()) {
+      setErrorMessage('يرجى كتابة الاسم الكامل للمدير');
+      return;
+    }
+    if (!setupUsername.trim()) {
+      setErrorMessage('يرجى تحديد اسم مستخدم للمدير');
+      return;
+    }
+    if (!setupPassword) {
+      setErrorMessage('يرجى إدخال كلمة المرور');
+      return;
+    }
+    if (setupPassword.length < 4) {
+      setErrorMessage('كلمة المرور يجب أن تكون 4 خانات أو أكثر');
+      return;
+    }
+    if (setupPassword !== setupConfirmPassword) {
+      setErrorMessage('كلمة المرور وتأكيدها غير متطابقين');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const pwdHash = await hashSecret(setupPassword);
+      const pinHash = setupPin ? await hashSecret(setupPin) : undefined;
+
+      const newAdmin: AppUser = {
+        id: `user_${Date.now()}`,
+        name: setupFullName.trim(),
+        username: setupUsername.trim().toLowerCase(),
+        password_hash: pwdHash,
+        pin_code: pinHash,
+        phone: setupPhone.trim(),
+        role: 'admin',
+        is_active: true,
+        created_at: new Date().toISOString(),
+        avatar_color: '#B85C1A',
+      };
+
+      const updatedList = [newAdmin];
+      saveStoredUsers(updatedList);
+      saveActiveSessionUser(newAdmin);
+      setUsers(updatedList);
+      setCurrentUser(newAdmin);
+      setIsSetupMode(false);
+
+      if (onLoginSuccess) {
+        onLoginSuccess(newAdmin);
+      }
+    } catch {
+      setErrorMessage('حدث خطأ أثناء حفظ الحساب');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // معالجة الدخول بكلمة المرور
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    const userToLogin = usernameInput.trim().toLowerCase() || selectedUser.toLowerCase();
+    if (!userToLogin) {
+      setErrorMessage('يرجى إدخال اسم المستخدم');
+      return;
+    }
+    if (!passwordInput) {
+      setErrorMessage('يرجى إدخال كلمة المرور');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const targetUser = users.find((u) => u.username.toLowerCase() === userToLogin);
+      if (!targetUser) {
+        setErrorMessage('اسم المستخدم غير مسجل بالنظام');
+        return;
+      }
+      if (!targetUser.is_active) {
+        setErrorMessage('هذا الحساب موقوف حالياً من قبل الإدارة');
+        return;
+      }
+
+      const hash = await hashSecret(passwordInput);
+      if (hash !== targetUser.password_hash) {
+        setErrorMessage('كلمة المرور غير صحيحة');
+        return;
+      }
+
+      saveActiveSessionUser(targetUser);
+      setCurrentUser(targetUser);
+      if (onLoginSuccess) onLoginSuccess(targetUser);
+    } catch {
+      setErrorMessage('حدث خطأ أثناء محاولة تسجيل الدخول');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // معالجة أزرار لوحة الـ PIN الرقمية (Numpad)
+  const handlePinNumpadClick = async (digit: string) => {
+    if (pinDigits.length >= 4) return;
+    const nextPin = pinDigits + digit;
+    setPinDigits(nextPin);
+    setErrorMessage(null);
+
+    if (nextPin.length === 4) {
+      setIsSubmitting(true);
+      try {
+        const targetUser = users.find(
+          (u) => u.username.toLowerCase() === (selectedUser || usernameInput).toLowerCase()
+        );
+        if (!targetUser) {
+          setErrorMessage('يرجى تحديد المستخدم أولاً');
+          setPinDigits('');
+          return;
+        }
+        if (!targetUser.pin_code) {
+          setErrorMessage('هذا المستخدم لم يقم بتعيين رمز PIN، استخدم كلمة المرور');
+          setPinDigits('');
+          return;
+        }
+        const hash = await hashSecret(nextPin);
+        if (hash === targetUser.pin_code) {
+          saveActiveSessionUser(targetUser);
+          setCurrentUser(targetUser);
+          if (onLoginSuccess) onLoginSuccess(targetUser);
+        } else {
+          setErrorMessage('رمز الـ PIN غير صحيح');
+          setPinDigits('');
+        }
+      } catch {
+        setErrorMessage('خطأ أثناء التحقق من رمز PIN');
+        setPinDigits('');
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+  };
+
+  const handlePinClear = () => setPinDigits('');
+  const handlePinBackspace = () => setPinDigits((prev) => prev.slice(0, -1));
+
+  return (
+    <div
+      dir="rtl"
+      className="min-h-screen w-full bg-gradient-to-br from-[#0A0F1D] via-[#0F172A] to-[#1E293B] text-slate-100 flex items-center justify-center p-3 sm:p-6 relative overflow-hidden font-sans selection:bg-[#C9A227] selection:text-[#0F172A]"
+      style={{ fontFamily: "'Cairo', 'Tajawal', system-ui, sans-serif" }}
+    >
+      {/* خلفية جمالية متوهجة */}
+      <div className="absolute top-0 right-1/4 w-[450px] h-[450px] bg-[#C9A227]/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-0 left-1/4 w-[400px] h-[400px] bg-[#B85C1A]/10 rounded-full blur-[120px] pointer-events-none" />
+
+      {/* الحاوية الرئيسية للشاشة */}
+      <div className="relative z-10 w-full max-w-md bg-[#0F172A]/90 backdrop-blur-xl border border-slate-700/60 rounded-[28px] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] p-6 sm:p-8">
+        
+        {/* الترويسة والشعار الرسمي */}
+        <div className="text-center mb-6">
+          <div className="relative inline-block mb-3">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-3xl p-1 bg-gradient-to-tr from-[#C9A227] via-amber-200 to-[#C9A227] shadow-xl">
+              <div className="w-full h-full rounded-[22px] bg-white p-2 flex items-center justify-center overflow-hidden">
+                <img
+                  src={logoUrl}
+                  alt={storeName}
+                  className="w-full h-full object-contain"
+                  onError={(e) => {
+                    (e.target as HTMLElement).style.display = 'none';
+                  }}
+                />
+              </div>
+            </div>
+            <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#C9A227] text-[#0F172A] flex items-center justify-center shadow-md border-2 border-[#0F172A]">
+              <Sparkles className="w-4 h-4 fill-[#0F172A]" />
+            </div>
+          </div>
+
+          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            {isSetupMode ? 'تهيئة حساب مدير النظام لأول مرة' : storeName}
+          </h1>
+          <p className="text-xs sm:text-sm text-[#C9A227] font-bold mt-1">
+            {isSetupMode
+              ? 'أهلاً بك! يرجى إدخال بياناتك الأساسية لبدء تشغيل النظام'
+              : `${appName} — نظام إدارة المبيعات والمحاسبة`}
+          </p>
+
+          <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>نظام آمن 100% يعمل بدون إنترنت (Offline-First)</span>
+          </div>
+        </div>
+
+        {/* رسائل التنبيه والخطأ */}
+        {errorMessage && (
+          <div className="mb-5 p-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {/* 1. معالج التهيئة لأول مرة */}
+        {isSetupMode ? (
+          <form onSubmit={handleSetupSubmit} className="space-y-4">
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200 leading-relaxed font-medium">
+              💡 <strong>تنبيه الإعداد:</strong> الحساب الأول الذي تقوم بإنشائه الآن سيكون هو{' '}
+              <strong>المدير المالك للنظام</strong> بصلاحيات كاملة 100%.
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                الاسم الكامل لمدير / مالك النظام <span className="text-rose-400">*</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  required
+                  value={setupFullName}
+                  onChange={(e) => setSetupFullName(e.target.value)}
+                  placeholder="مثال: المهندس بلال البحري"
+                  className="w-full h-11 px-3.5 pr-10 rounded-xl bg-slate-800/90 border border-slate-700 text-white placeholder-slate-500 text-xs sm:text-sm font-bold focus:outline-hidden focus:border-[#C9A227]"
+                />
+                <User className="w-4 h-4 text-slate-400 absolute top-3.5 right-3.5" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  اسم المستخدم <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={setupUsername}
+                  onChange={(e) => setSetupUsername(e.target.value)}
+                  placeholder="admin"
+                  className="w-full h-11 px-3 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm font-bold font-mono focus:outline-hidden focus:border-[#C9A227]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  رقم الهاتف (للتواصل)
+                </label>
+                <input
+                  type="tel"
+                  value={setupPhone}
+                  onChange={(e) => setSetupPhone(e.target.value)}
+                  placeholder="775526937"
+                  className="w-full h-11 px-3 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm font-bold font-mono focus:outline-hidden focus:border-[#C9A227]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  كلمة المرور <span className="text-rose-400">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={setupShowPassword ? 'text' : 'password'}
+                    required
+                    value={setupPassword}
+                    onChange={(e) => setSetupPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full h-11 px-3 pl-8 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm font-bold focus:outline-hidden focus:border-[#C9A227]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSetupShowPassword(!setupShowPassword)}
+                    className="absolute top-3.5 left-2.5 text-slate-400 hover:text-white"
+                  >
+                    {setupShowPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  تأكيد كلمة المرور <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type={setupShowPassword ? 'text' : 'password'}
+                  required
+                  value={setupConfirmPassword}
+                  onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full h-11 px-3 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm font-bold focus:outline-hidden focus:border-[#C9A227]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                رمز الـ PIN السريع لنقاط البيع (4 أرقام)
+              </label>
+              <div className="relative">
+                <input
+                  type="password"
+                  maxLength={4}
+                  value={setupPin}
+                  onChange={(e) => setSetupPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="1234"
+                  className="w-full h-11 px-3.5 pr-10 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-center tracking-[0.5em] text-lg font-black font-mono focus:outline-hidden focus:border-[#C9A227]"
+                />
+                <KeyRound className="w-4 h-4 text-slate-400 absolute top-3.5 right-3.5" />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full h-12 mt-2 rounded-xl bg-gradient-to-r from-[#C9A227] to-[#B85C1A] hover:from-[#d8b030] hover:to-[#c86820] text-[#0F172A] font-black text-sm shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+            >
+              {isSubmitting ? (
+                <div className="w-5 h-5 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <>
+                  <ShieldCheck className="w-5 h-5" />
+                  <span>إنشاء حساب المدير وبدء تشغيل النظام 🚀</span>
+                </>
+              )}
+            </button>
+          </form>
+        ) : (
+          /* 2. شاشة تسجيل الدخول العادية */
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 p-1 rounded-2xl bg-slate-800/80 border border-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMethod('password');
+                  setErrorMessage(null);
+                }}
+                className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  loginMethod === 'password'
+                    ? 'bg-[#C9A227] text-[#0F172A] shadow-md font-black'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>كلمة المرور</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMethod('pin');
+                  setErrorMessage(null);
+                }}
+                className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  loginMethod === 'pin'
+                    ? 'bg-[#C9A227] text-[#0F172A] shadow-md font-black'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>رمز PIN (لمسي)</span>
+              </button>
+            </div>
+
+            {users.length > 0 && (
+              <div>
+                <span className="block text-[11px] font-bold text-slate-400 mb-1.5">
+                  اختر الحساب المسجل:
+                </span>
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                  {users.map((u) => {
+                    const isSelected = selectedUser.toLowerCase() === u.username.toLowerCase();
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedUser(u.username);
+                          setUsernameInput(u.username);
+                          setPinDigits('');
+                          setErrorMessage(null);
+                        }}
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all shrink-0 cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#C9A227]/20 border-[#C9A227] text-white shadow-xs'
+                            : 'bg-slate-800/50 border-slate-700 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        <div
+                          className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-black text-white"
+                          style={{ backgroundColor: u.avatar_color || '#B85C1A' }}
+                        >
+                          {u.name.charAt(0)}
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[11px] font-extrabold leading-tight">
+                            {u.name}
+                          </span>
+                          <span className="block text-[9px] text-[#C9A227] font-semibold leading-tight">
+                            {u.role === 'admin'
+                              ? 'مدير'
+                              : u.role === 'cashier'
+                              ? 'كاشير'
+                              : u.role === 'accountant'
+                              ? 'محاسب'
+                              : u.role}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {loginMethod === 'password' && (
+              <form onSubmit={handlePasswordLogin} className="space-y-3.5 pt-1">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                    اسم المستخدم
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      value={usernameInput}
+                      onChange={(e) => setUsernameInput(e.target.value)}
+                      placeholder="admin"
+                      className="w-full h-11 px-3.5 pr-10 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm font-bold focus:outline-hidden focus:border-[#C9A227]"
+                    />
+                    <User className="w-4 h-4 text-slate-400 absolute top-3.5 right-3.5" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                    كلمة المرور
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full h-11 px-3.5 pr-10 pl-10 rounded-xl bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm font-bold focus:outline-hidden focus:border-[#C9A227]"
+                    />
+                    <Lock className="w-4 h-4 text-slate-400 absolute top-3.5 right-3.5" />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute top-3.5 left-3 text-slate-400 hover:text-white"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full h-12 rounded-xl bg-gradient-to-r from-[#C9A227] to-[#B85C1A] hover:from-[#d8b030] hover:to-[#c86820] text-[#0F172A] font-black text-sm shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmitting ? (
+                    <div className="w-5 h-5 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <UserCheck className="w-4 h-4" />
+                      <span>تسجيل الدخول للنظام</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {loginMethod === 'pin' && (
+              <div className="space-y-4 pt-1">
+                <div className="flex items-center justify-center gap-3 py-2">
+                  {[0, 1, 2, 3].map((idx) => {
+                    const isFilled = pinDigits.length > idx;
+                    return (
+                      <div
+                        key={idx}
+                        className={`w-4 h-4 rounded-full border-2 transition-all ${
+                          isFilled
+                            ? 'bg-[#C9A227] border-[#C9A227] scale-110 shadow-sm shadow-[#C9A227]'
+                            : 'border-slate-600 bg-slate-800'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 max-w-[260px] mx-auto">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                    <button
+                      key={digit}
+                      type="button"
+                      onClick={() => handlePinNumpadClick(digit)}
+                      className="h-12 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 text-white text-lg font-black font-mono border border-slate-700/60 shadow-xs active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                    >
+                      {digit}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handlePinClear}
+                    className="h-12 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-bold text-xs border border-rose-500/30 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    مسح
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePinNumpadClick('0')}
+                    className="h-12 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 text-white text-lg font-black font-mono border border-slate-700/60 shadow-xs active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    0
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePinBackspace}
+                    className="h-12 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 font-bold text-sm border border-slate-700/60 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    <Delete className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center justify-between text-xs font-bold text-slate-400 border-t border-slate-800 mt-4">
+              <button
+                type="button"
+                onClick={() => setIsForgotModalOpen(true)}
+                className="hover:text-[#C9A227] transition-colors cursor-pointer"
+              >
+                نسيت كلمة المرور؟
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenContact}
+                className="text-[#C9A227] hover:text-amber-300 flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>الدعم الفني | المطور</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* نافذة استعادة الحساب */}
+      {isForgotModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl text-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#C9A227]" />
+                <span>استعادة كلمة المرور</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsForgotModalOpen(false)}
+                className="w-7 h-7 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300 py-3 leading-relaxed">
+              لحماية بيانات منشأتك المالية، يتم حفظ كلمات المرور مشفرة محلياً. إذا نسيت كلمة المرور
+              الخاصة بك، تواصل فوراً مع الدعم الفني الرسمي لإعادة تعيينها:
+            </p>
+
+            <div className="space-y-2 pt-1">
+              <a
+                href={DEFAULT_DEVELOPER_PROFILE.phones[0].whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>مراسلة المطور عبر واتساب (775526937)</span>
+              </a>
+
+              <a
+                href={DEFAULT_DEVELOPER_PROFILE.phones[0].callUrl}
+                className="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 border border-slate-700 transition-all"
+              >
+                <PhoneCall className="w-4 h-4 text-[#C9A227]" />
+                <span>اتصال هاتفي مباشر</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ==========================================================================
+   5. COMPONENT 2: CONTACT DEVELOPER SCREEN (شاشة معلومات الاتصال والمطور)
+   ========================================================================== */
+
+export interface ContactDeveloperScreenProps {
+  profile?: DeveloperProfile;
+  onBack?: () => void;
+}
+
+export const ContactDeveloperScreen: React.FC<ContactDeveloperScreenProps> = ({
+  profile = DEFAULT_DEVELOPER_PROFILE,
+  onBack,
+}) => {
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleCopy = (text: string, id: string) => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedId(id);
+    showToast(`تم نسخ الرقم بنجاح: ${text}`);
+    setTimeout(() => setCopiedId(null), 2500);
+  };
+
+  const renderIcon = (type: SystemShowcaseItem['iconType']) => {
+    switch (type) {
+      case 'pos':
+        return <Receipt className="w-4 h-4 text-[#C9A227]" />;
+      case 'accounting':
+        return <Award className="w-4 h-4 text-[#C9A227]" />;
+      case 'fuel':
+        return <Fuel className="w-4 h-4 text-[#C9A227]" />;
+      case 'hr':
+        return <BookOpen className="w-4 h-4 text-[#C9A227]" />;
+      default:
+        return <Layers className="w-4 h-4 text-[#C9A227]" />;
+    }
+  };
+
+  return (
+    <div
+      dir="rtl"
+      className="min-h-screen bg-slate-50 dark:bg-[#0A0F1D] text-slate-900 dark:text-slate-100 p-3 sm:p-6 pb-24 font-sans selection:bg-[#C9A227] selection:text-[#0F172A]"
+      style={{ fontFamily: "'Cairo', 'Tajawal', system-ui, sans-serif" }}
+    >
+      <div className="max-w-4xl mx-auto space-y-6">
+        {toastMessage && (
+          <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-[#0F172A] text-white px-5 py-3 rounded-2xl shadow-2xl border border-[#C9A227] text-xs sm:text-sm font-bold flex items-center gap-2 animate-bounce">
+            <Check className="w-4 h-4 text-[#C9A227] stroke-[3]" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
+
+        {onBack && (
+          <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 px-4 shadow-xs">
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-h-[40px] px-4 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-[#C9A227] font-black text-xs flex items-center gap-2 shadow-xs border border-[#C9A227]/40 transition-all active:scale-95 cursor-pointer"
+            >
+              <ArrowRight className="w-4 h-4 stroke-[3]" />
+              <span>رجوع للشاشة السابقة</span>
+            </button>
+
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+              الملف التعريفي والتواصل مع المطور
+            </span>
+          </div>
+        )}
+
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white p-6 sm:p-8 shadow-2xl border border-[#C9A227]/30">
+          <div className="absolute top-0 right-0 w-80 h-80 bg-[#C9A227]/10 rounded-full blur-3xl pointer-events-none" />
+          
+          <div className="relative z-10 flex flex-col md:flex-row items-center gap-6 text-center md:text-right">
+            <div className="relative shrink-0">
+              <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full p-1.5 bg-gradient-to-tr from-[#C9A227] via-amber-200 to-[#C9A227] shadow-xl">
+                <div className="w-full h-full rounded-full bg-white p-2 flex items-center justify-center overflow-hidden">
+                  <img
+                    src={profile.logoUrl}
+                    alt={profile.name}
+                    className="w-full h-full object-contain rounded-full"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = 'none';
+                    }}
+                  />
+                </div>
+              </div>
+              <div
+                className="absolute -bottom-1 -left-1 w-9 h-9 rounded-full bg-[#C9A227] text-[#0F172A] flex items-center justify-center shadow-lg border-2 border-[#0F172A]"
+                title="مطور ومحاسب معتمد"
+              >
+                <BadgeCheck className="w-5 h-5 fill-[#0F172A] text-[#C9A227]" />
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-2 min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-[#C9A227]/40 text-[#C9A227] text-[11px] font-bold">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>الملف التعريفي للمصمم والمطور</span>
+              </div>
+
+              <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight">
+                {profile.name}
+              </h1>
+
+              <div className="text-xs font-bold tracking-[0.2em] text-[#C9A227] uppercase font-mono">
+                {profile.englishName}
+              </div>
+
+              <p className="text-xs sm:text-sm font-extrabold text-slate-200">
+                {profile.title}
+              </p>
+
+              <p className="text-xs text-slate-300 leading-relaxed max-w-2xl pt-1">
+                {profile.aboutText}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <Phone className="w-4 h-4 text-[#C9A227]" />
+            <span>قنوات الاتصال والمراسلة الفورية المعتمدة</span>
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {profile.phones.map((phone) => (
+              <div
+                key={phone.id}
+                className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm hover:border-[#C9A227]/50 transition-all space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-[#C9A227] flex items-center justify-center font-black">
+                      <PhoneCall className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <span className="block text-sm font-black font-mono tracking-wider">
+                        {phone.display}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
+                        {phone.carrier}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(phone.number, phone.id)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-black dark:hover:text-white text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    {copiedId === phone.id ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedId === phone.id ? 'تم النسخ' : 'نسخ'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <a
+                    href={phone.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all active:scale-95"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>مراسلة واتساب</span>
+                  </a>
+
+                  <a
+                    href={phone.callUrl}
+                    className="h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 border border-slate-700 transition-all active:scale-95"
+                  >
+                    <PhoneCall className="w-4 h-4 text-[#C9A227]" />
+                    <span>اتصال هاتفي</span>
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <Layers className="w-4 h-4 text-[#C9A227]" />
+            <span>الأنظمة المحاسبية والإدارية المتاحة للطلب</span>
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {profile.systems.map((sys) => (
+              <div
+                key={sys.id}
+                className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm hover:border-[#C9A227]/40 transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center">
+                        {renderIcon(sys.iconType)}
+                      </div>
+                      <h3 className="text-xs sm:text-sm font-black">{sys.title}</h3>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                      {sys.badge}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
+                    {sys.description}
+                  </p>
+
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    {sys.features.map((feat, i) => (
+                      <span
+                        key={i}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      >
+                        ✓ {feat}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <a
+                  href={`https://wa.me/967775526937?text=${encodeURIComponent(
+                    `السلام عليكم مهندس بلال، أود طلب وتفعيل نظام: ${sys.title}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-[#C9A227] hover:text-[#0F172A] text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>طلب هذا النظام أو تجربة ديمو</span>
+                </a>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs font-bold">
+          <div className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-[#C9A227]" />
+            <span>الموقع السحابي المباشر:</span>
+            <a
+              href={profile.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#C9A227] hover:underline font-mono"
+            >
+              {profile.website.replace('https://', '')}
+            </a>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <a
+              href={profile.socialLinks.facebook}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+            >
+              فيسبوك
+            </a>
+            <a
+              href={profile.socialLinks.instagram}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors"
+            >
+              إنستغرام
+            </a>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+/* ==========================================================================
+   6. COMPONENT 3: CONTACT SUPPORT MODAL (النافذة المنبثقة للدعم الفني)
+   ========================================================================== */
+
+export interface ContactSupportModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  profile?: DeveloperProfile;
+}
+
+export const ContactSupportModal: React.FC<ContactSupportModalProps> = ({
+  isOpen,
+  onClose,
+  profile = DEFAULT_DEVELOPER_PROFILE,
+}) => {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  if (!isOpen) return null;
+
+  const handleCopy = (text: string, id: string) => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2500);
+  };
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-[#0F172A] text-slate-100 rounded-[24px] shadow-2xl border border-slate-700 overflow-hidden my-auto"
+      >
+        <div className="bg-gradient-to-r from-[#0F172A] to-[#1E293B] px-5 py-4 flex items-center justify-between border-b border-[#C9A227]/30">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#C9A227] text-[#0F172A] flex items-center justify-center shadow-sm">
+              <Headphones className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-white">{profile.name}</h3>
+              <span className="text-[10px] text-[#C9A227] font-bold block">{profile.title}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5">
+          <p className="text-xs text-slate-300 leading-relaxed">
+            للدعم الفني الفوري، الاستفسارات المحاسبية، وتفعيل تراخيص الأنظمة، يسعدنا تواصلكم المباشر
+            عبر القنوات المعتمدة أدناه:
+          </p>
+
+          <div className="space-y-2.5">
+            {profile.phones.map((phone) => (
+              <div
+                key={phone.id}
+                className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between gap-2"
+              >
+                <div>
+                  <span className="block text-xs font-black font-mono text-white">
+                    {phone.display}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-semibold">{phone.carrier}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(phone.number, phone.id)}
+                    className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                    title="نسخ الرقم"
+                  >
+                    {copiedId === phone.id ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+
+                  <a
+                    href={phone.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1 transition-all"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>واتساب</span>
+                  </a>
+
+                  <a
+                    href={phone.callUrl}
+                    className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-[#C9A227] text-xs font-bold flex items-center gap-1 transition-all"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5" />
+                    <span>اتصال</span>
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-2 text-center">
+            <a
+              href={profile.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-[#C9A227] hover:underline font-bold"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>زيارة الموقع السحابي: {profile.website.replace('https://', '')}</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ==========================================================================
+   7. ROOT EXPORT / DEMO CONTAINER (المكون الجاهز للاستعراض والتكامل الفوري)
+   ========================================================================== */
+
+export const AuthAndContactModule: React.FC = () => {
+  const [currentView, setCurrentView] = useState<'login' | 'contact'>('login');
+  const [loggedInUser, setLoggedInUser] = useState<AppUser | null>(getActiveSessionUser());
+
+  return (
+    <div>
+      {loggedInUser && (
+        <div className="fixed top-3 left-3 z-50 flex items-center gap-2 bg-[#0F172A] text-white p-2 px-3 rounded-2xl border border-[#C9A227] shadow-xl text-xs font-bold">
+          <span>المستخدم النشط: {loggedInUser.name}</span>
+          <button
+            type="button"
+            onClick={() => {
+              saveActiveSessionUser(null);
+              setLoggedInUser(null);
+            }}
+            className="text-rose-400 hover:underline cursor-pointer"
+          >
+            خروج
+          </button>
+        </div>
+      )}
+
+      {currentView === 'login' ? (
+        <LoginScreen
+          onLoginSuccess={(user) => {
+            setLoggedInUser(user);
+            alert(`تم تسجيل الدخول بنجاح! مرحباً ${user.name}`);
+          }}
+          onOpenContact={() => setCurrentView('contact')}
+        />
+      ) : (
+        <ContactDeveloperScreen onBack={() => setCurrentView('login')} />
+      )}
+    </div>
+  );
+};
+
+export default AuthAndContactModule;

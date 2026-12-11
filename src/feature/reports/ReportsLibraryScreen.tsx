@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AccountEntity,
   AccountType,
@@ -15,6 +15,7 @@ import {
 } from '../../domain/calculator/ledgerCalculator';
 import {
   ALL_CURRENCIES,
+  CURRENCY_CONFIGS,
   formatDateTimeDisplay,
   formatMinorAmount,
   getTodayIsoDate,
@@ -23,7 +24,14 @@ import { getStrings } from '../../core/i18n/strings';
 import { useLedger } from '../../state/LedgerContext';
 import { TransactionVoucherModal } from '../../core/voucher/TransactionVoucherModal';
 import {
+  exportElementToPdf,
+  exportElementToPng,
+  exportTabularReportToExcel,
+} from '../../core/export/reportExporter';
+import {
+  FileDown,
   FileSpreadsheet,
+  Image as ImageIcon,
   PieChart,
   TrendingUp,
   AlertTriangle,
@@ -41,7 +49,7 @@ type ReportTabId =
   | 'VOUCHERS_JOURNAL';
 
 export const ReportsLibraryScreen: React.FC = () => {
-  const { snapshot, openAccountDetails } = useLedger();
+  const { snapshot, openAccountDetails, showToast } = useLedger();
   const lang = snapshot.app_settings.language;
   const isAr = lang === Language.AR;
   const s = getStrings(lang);
@@ -51,6 +59,8 @@ export const ReportsLibraryScreen: React.FC = () => {
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
   const [selectedVoucher, setSelectedVoucher] = useState<LedgerTransactionEntity | null>(null);
+  const [exportingType, setExportingType] = useState<null | 'pdf' | 'png' | 'xlsx'>(null);
+  const reportContentRef = useRef<HTMLDivElement | null>(null);
 
   const accountMap = useMemo(
     () => new Map<string, AccountEntity>(snapshot.accounts.map((a) => [a.id, a])),
@@ -124,9 +134,228 @@ export const ReportsLibraryScreen: React.FC = () => {
     currencyFilter,
   ]);
 
+  const activeTabMeta = reportTabs.find((t) => t.id === activeReport) ?? reportTabs[0];
+  const activeReportTitle = isAr ? activeTabMeta.titleAr : activeTabMeta.titleEn;
+
+  const getReportFileBase = () => {
+    const today = getTodayIsoDate();
+    return `waffi-${activeReport.toLowerCase()}-${currencyFilter.toLowerCase()}-${today}`;
+  };
+
+  const handleExportPdf = async () => {
+    if (!reportContentRef.current || exportingType) return;
+    setExportingType('pdf');
+    try {
+      await exportElementToPdf(reportContentRef.current, `${getReportFileBase()}.pdf`, {
+        widthPx: 880,
+      });
+      showToast(
+        isAr ? 'تم تصدير التقرير بصيغة PDF بنجاح' : 'Report exported as PDF',
+        'success'
+      );
+    } catch {
+      showToast(isAr ? 'تعذر تصدير التقرير بصيغة PDF' : 'Failed to export PDF', 'error');
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportPng = async () => {
+    if (!reportContentRef.current || exportingType) return;
+    setExportingType('png');
+    try {
+      await exportElementToPng(reportContentRef.current, `${getReportFileBase()}.png`, {
+        widthPx: 880,
+      });
+      showToast(
+        isAr ? 'تم تصدير التقرير كصورة PNG بنجاح' : 'Report exported as PNG image',
+        'success'
+      );
+    } catch {
+      showToast(isAr ? 'تعذر تصدير التقرير كصورة' : 'Failed to export image', 'error');
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportExcel = () => {
+    if (exportingType) return;
+    setExportingType('xlsx');
+    try {
+      const metaRows: Array<[string, string]> = [
+        [isAr ? 'النشاط' : 'Business', snapshot.app_settings.businessName || s.appName],
+        [
+          isAr ? 'العملة' : 'Currency',
+          currencyFilter === 'ALL' ? (isAr ? 'كل العملات' : 'All Currencies') : currencyFilter,
+        ],
+        [
+          isAr ? 'الفترة' : 'Period',
+          `${dateFrom || (isAr ? 'من البداية' : 'Start')} → ${dateTo || getTodayIsoDate()}`,
+        ],
+        [
+          isAr ? 'تاريخ التصدير' : 'Exported At',
+          formatDateTimeDisplay(new Date().toISOString(), lang),
+        ],
+      ];
+
+      let headers: string[] = [];
+      let rows: Array<Array<string | number>> = [];
+
+      if (activeReport === 'CATEGORY_BALANCES') {
+        headers = [
+          isAr ? 'التصنيف' : 'Category',
+          isAr ? 'عدد الحسابات' : 'Accounts',
+          isAr ? 'العملة' : 'Currency',
+          isAr ? 'لك (دائن لك)' : 'For You',
+          isAr ? 'عليك (مدين لك)' : 'On You',
+        ];
+        for (const type of PRIMARY_ACCOUNT_TYPES) {
+          const catAccounts = snapshot.accounts.filter(
+            (a) =>
+              !a.archived &&
+              (type === AccountType.CUSTOMER
+                ? a.type === AccountType.CUSTOMER ||
+                  a.type === AccountType.GENERAL ||
+                  a.type === AccountType.PERSONAL
+                : a.type === type)
+          );
+          for (const curr of currenciesToShow) {
+            const cfg = CURRENCY_CONFIGS[curr];
+            const divisor = Math.pow(10, cfg.decimals);
+            let forMe = 0;
+            let onMe = 0;
+            for (const acc of catAccounts) {
+              const byCurr = calculateAccountBalancesByCurrency(acc.id, filteredTx);
+              const bal = byCurr[curr] ?? 0;
+              if (bal > 0) forMe += bal;
+              else if (bal < 0) onMe += Math.abs(bal);
+            }
+            rows.push([
+              s.accountTypes[type],
+              catAccounts.length,
+              curr,
+              Number((forMe / divisor).toFixed(cfg.decimals)),
+              Number((onMe / divisor).toFixed(cfg.decimals)),
+            ]);
+          }
+        }
+      } else if (activeReport === 'DEBT_COLLECTION_MOVEMENT') {
+        headers = [
+          isAr ? 'العملة' : 'Currency',
+          isAr ? 'إجمالي الديون المسجلة' : 'Total Debts',
+          isAr ? 'إجمالي السداد والتحصيل' : 'Total Collected',
+          isAr ? 'نسبة التحصيل %' : 'Collection %',
+        ];
+        for (const curr of currenciesToShow) {
+          const cfg = CURRENCY_CONFIGS[curr];
+          const divisor = Math.pow(10, cfg.decimals);
+          const currTx = filteredTx.filter((t) => t.currency === curr);
+          const totalDebts = currTx
+            .filter((t) => t.type === TransactionType.DEBT)
+            .reduce((acc, t) => acc + t.amountMinor, 0);
+          const totalPayments = currTx
+            .filter((t) => t.type === TransactionType.PAYMENT)
+            .reduce((acc, t) => acc + t.amountMinor, 0);
+          const rate =
+            totalDebts > 0 ? Math.min(100, Math.round((totalPayments / totalDebts) * 100)) : 0;
+          rows.push([
+            curr,
+            Number((totalDebts / divisor).toFixed(cfg.decimals)),
+            Number((totalPayments / divisor).toFixed(cfg.decimals)),
+            `${rate}%`,
+          ]);
+        }
+      } else if (activeReport === 'INCOME_EXPENSE_SUMMARY') {
+        headers = [
+          isAr ? 'العملة' : 'Currency',
+          isAr ? 'إجمالي الإيرادات' : 'Total Income',
+          isAr ? 'إجمالي المصروفات' : 'Total Expenses',
+          isAr ? 'الصافي' : 'Net',
+        ];
+        for (const curr of currenciesToShow) {
+          const cfg = CURRENCY_CONFIGS[curr];
+          const divisor = Math.pow(10, cfg.decimals);
+          const currTx = filteredTx.filter((t) => t.currency === curr);
+          const totalIncome = currTx
+            .filter((t) => t.type === TransactionType.INCOME)
+            .reduce((acc, t) => acc + t.amountMinor, 0);
+          const totalExpense = currTx
+            .filter((t) => t.type === TransactionType.EXPENSE)
+            .reduce((acc, t) => acc + t.amountMinor, 0);
+          const net = totalIncome - totalExpense;
+          rows.push([
+            curr,
+            Number((totalIncome / divisor).toFixed(cfg.decimals)),
+            Number((totalExpense / divisor).toFixed(cfg.decimals)),
+            Number((net / divisor).toFixed(cfg.decimals)),
+          ]);
+        }
+      } else if (activeReport === 'OVERDUE_DEBTS') {
+        headers = [
+          isAr ? 'اسم الحساب' : 'Account',
+          isAr ? 'العملة' : 'Currency',
+          isAr ? 'أيام التأخير' : 'Overdue Days',
+          isAr ? 'المبلغ المستحق' : 'Amount Due',
+        ];
+        for (const item of overdueList) {
+          const cfg = CURRENCY_CONFIGS[item.currency];
+          const divisor = Math.pow(10, cfg.decimals);
+          rows.push([
+            item.account.name,
+            item.currency,
+            item.overdueDays,
+            Number((Math.abs(item.balanceMinor) / divisor).toFixed(cfg.decimals)),
+          ]);
+        }
+      } else {
+        headers = [
+          isAr ? 'رقم السند' : 'Voucher #',
+          isAr ? 'التاريخ والوقت' : 'Date & Time',
+          isAr ? 'الحساب' : 'Account',
+          isAr ? 'نوع السند' : 'Type',
+          isAr ? 'العملة' : 'Currency',
+          isAr ? 'المبلغ' : 'Amount',
+          isAr ? 'البيان / الملاحظة' : 'Note',
+        ];
+        for (const tx of filteredTx) {
+          const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined;
+          const cfg = CURRENCY_CONFIGS[tx.currency];
+          const divisor = Math.pow(10, cfg.decimals);
+          rows.push([
+            `#${tx.sequenceNumber}`,
+            formatDateTimeDisplay(tx.occurredAt, lang),
+            acc?.name ?? s.transactionTypes[tx.type],
+            s.transactionTypes[tx.type],
+            tx.currency,
+            Number((tx.amountMinor / divisor).toFixed(cfg.decimals)),
+            tx.note || '—',
+          ]);
+        }
+      }
+
+      exportTabularReportToExcel({
+        title: `${s.appName} — ${activeReportTitle}`,
+        sheetName: activeReportTitle,
+        headers,
+        rows,
+        metaRows,
+        fileName: `${getReportFileBase()}.xlsx`,
+        isAr,
+      });
+      showToast(
+        isAr ? 'تم تصدير التقرير بصيغة Excel بنجاح' : 'Report exported to Excel',
+        'success'
+      );
+    } catch {
+      showToast(isAr ? 'تعذر تصدير ملف إكسل' : 'Failed to export Excel', 'error');
+    } finally {
+      setExportingType(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      {/* Header */}
+      {/* Header + Export Actions (PDF / Image / Excel) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
@@ -134,9 +363,57 @@ export const ReportsLibraryScreen: React.FC = () => {
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {isAr
-              ? 'تقارير تفصيلية للأرصدة، التحصيل، المصروفات والإيرادات، وسجل السندات مع إمكانية مشاركة أي سند كصورة'
-              : 'Detailed reports for balances, collection, income & expenses, and vouchers journal'}
+              ? 'تقارير تفصيلية قابلة للتصدير بصيغة PDF أو صورة أو Excel'
+              : 'Detailed reports exportable to PDF, PNG image, or Excel'}
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={exportingType !== null}
+            onClick={() => void handleExportPdf()}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer glass-6d-base glass-6d-primary disabled:opacity-60"
+          >
+            <FileDown className="w-3.5 h-3.5 text-[#C9A227]" />
+            <span>
+              {exportingType === 'pdf'
+                ? isAr
+                  ? 'جارٍ التصدير...'
+                  : 'Exporting...'
+                : isAr
+                ? 'تصدير PDF'
+                : 'Export PDF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={exportingType !== null}
+            onClick={() => void handleExportPng()}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer glass-6d-base glass-6d-surface disabled:opacity-60"
+          >
+            <ImageIcon className="w-3.5 h-3.5 text-[#0B3D2E] dark:text-[#C9A227]" />
+            <span>
+              {exportingType === 'png'
+                ? isAr
+                  ? 'جارٍ التصدير...'
+                  : 'Exporting...'
+                : isAr
+                ? 'تصدير صورة'
+                : 'Image'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={exportingType !== null}
+            onClick={handleExportExcel}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer glass-6d-base glass-6d-surface disabled:opacity-60"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+            <span>{isAr ? 'تصدير إكسل' : 'Excel'}</span>
+          </button>
         </div>
       </div>
 
@@ -236,6 +513,23 @@ export const ReportsLibraryScreen: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Exportable Report Sheet Wrapper (Captured cleanly for PDF & Image export) */}
+      <div ref={reportContentRef} dir={isAr ? 'rtl' : 'ltr'} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-[#0B3D2E] text-white border border-[#C9A227]/60">
+          <div>
+            <div className="text-sm font-extrabold">{activeReportTitle}</div>
+            <div className="text-[11px] text-[#C9A227] font-bold">
+              {s.appName}
+              {snapshot.app_settings.businessName ? ` — ${snapshot.app_settings.businessName}` : ''}
+            </div>
+          </div>
+          <div className="text-[11px] text-emerald-100/90 font-num">
+            {currencyFilter === 'ALL' ? (isAr ? 'كل العملات' : 'All Currencies') : currencyFilter}
+            {' · '}
+            {dateFrom || (isAr ? 'من البداية' : 'Start')} ← {dateTo || getTodayIsoDate()}
+          </div>
+        </div>
 
       {/* Report 1: Category Balances */}
       {activeReport === 'CATEGORY_BALANCES' && (
@@ -492,6 +786,8 @@ export const ReportsLibraryScreen: React.FC = () => {
           )}
         </div>
       )}
+
+      </div>
 
       {/* Voucher Share Modal */}
       <TransactionVoucherModal

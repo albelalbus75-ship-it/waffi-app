@@ -44,6 +44,7 @@ jobs:
         run: |
           npm run build
           npx cap add android || echo "android already exists"
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#0B3D2E' --iconBackgroundColorDark '#0B3D2E' --splashBackgroundColor '#0B3D2E' --splashBackgroundColorDark '#0B3D2E'
           npx cap sync android
           ls -la android/
 

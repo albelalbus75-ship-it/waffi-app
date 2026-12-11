@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  Building2,
   Check,
   Copy,
-  Download,
+  FileDown,
+  FileSpreadsheet,
+  Image as ImageIcon,
   Printer,
   RotateCcw,
   Share2,
@@ -11,6 +12,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import {
+  exportAccountStatementsToExcel,
+  exportElementToPdf,
+  exportElementToPng,
+} from '../export/reportExporter';
 import {
   AccountEntity,
   AccountStatement,
@@ -1370,6 +1376,47 @@ export class StatementPdfExporter {
     window.print();
   }
 
+  public static async downloadStatementPdf(params: {
+    element: HTMLElement | null;
+    statements: AccountStatement[];
+  }): Promise<void> {
+    if (!params.element || params.statements.length === 0) return;
+    const first = params.statements[0];
+    const today = getTodayIsoDate();
+    const fileName = `waffi-statement-${first.accountName}-${
+      params.statements.length === 1 ? first.currency : 'multi-currency'
+    }-${today}.pdf`;
+    await exportElementToPdf(params.element, fileName, { widthPx: 880 });
+  }
+
+  public static async downloadStatementImage(params: {
+    element: HTMLElement | null;
+    statements: AccountStatement[];
+  }): Promise<void> {
+    if (!params.element || params.statements.length === 0) return;
+    const first = params.statements[0];
+    const today = getTodayIsoDate();
+    const fileName = `waffi-statement-${first.accountName}-${
+      params.statements.length === 1 ? first.currency : 'multi-currency'
+    }-${today}.png`;
+    await exportElementToPng(params.element, fileName, { widthPx: 880 });
+  }
+
+  public static downloadStatementExcel(params: {
+    statements: AccountStatement[];
+    appName: string;
+    businessName?: string;
+    language?: Language;
+  }): void {
+    if (params.statements.length === 0) return;
+    exportAccountStatementsToExcel({
+      statements: params.statements,
+      appName: params.appName,
+      businessName: params.businessName,
+      language: params.language ?? Language.AR,
+    });
+  }
+
   public static downloadStatementHtml(params: {
     statements: AccountStatement[];
     appName: string;
@@ -1511,6 +1558,8 @@ export const AccountStatementModal: React.FC<{
   const [toDate, setToDate] = useState(initialToDate);
   const [selectedCurrency, setSelectedCurrency] = useState<'ALL' | Currency>('ALL');
   const [copied, setCopied] = useState(false);
+  const [exportingType, setExportingType] = useState<null | 'pdf' | 'png' | 'xlsx'>(null);
+  const statementDocRef = useRef<HTMLDivElement | null>(null);
   const [zoomPercent, setZoomPercent] = useState<number>(() => {
     if (typeof window === 'undefined') return 90;
     if (window.innerWidth < 480) return 65;
@@ -1579,13 +1628,45 @@ export const AccountStatementModal: React.FC<{
     StatementPdfExporter.printPdf();
   };
 
-  const handleDownloadFile = () => {
-    StatementPdfExporter.downloadStatementHtml({
-      statements,
-      appName: s.appName,
-      businessName,
-      language,
-    });
+  const handleDownloadPdf = async () => {
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('pdf');
+    try {
+      await StatementPdfExporter.downloadStatementPdf({
+        element: statementDocRef.current,
+        statements,
+      });
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleDownloadImage = async () => {
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('png');
+    try {
+      await StatementPdfExporter.downloadStatementImage({
+        element: statementDocRef.current,
+        statements,
+      });
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleDownloadExcel = () => {
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('xlsx');
+    try {
+      StatementPdfExporter.downloadStatementExcel({
+        statements,
+        appName: s.appName,
+        businessName,
+        language,
+      });
+    } finally {
+      setExportingType(null);
+    }
   };
 
   const handleShare = async () => {
@@ -1704,18 +1785,49 @@ export const AccountStatementModal: React.FC<{
               <AppButton
                 variant="primary"
                 size="sm"
-                icon={<Printer className="w-3.5 h-3.5" />}
-                onClick={handlePrintPdf}
+                disabled={exportingType !== null}
+                icon={<FileDown className="w-3.5 h-3.5" />}
+                onClick={() => void handleDownloadPdf()}
               >
-                {isAr ? 'PDF / طباعة' : 'Print / PDF'}
+                {exportingType === 'pdf'
+                  ? isAr
+                    ? 'جارٍ الحفظ...'
+                    : 'Saving...'
+                  : isAr
+                  ? 'حفظ PDF'
+                  : 'Save PDF'}
               </AppButton>
               <AppButton
                 variant="outline"
                 size="sm"
-                icon={<Download className="w-3.5 h-3.5" />}
-                onClick={handleDownloadFile}
+                disabled={exportingType !== null}
+                icon={<ImageIcon className="w-3.5 h-3.5" />}
+                onClick={() => void handleDownloadImage()}
               >
-                {isAr ? 'تنزيل' : 'Download'}
+                {exportingType === 'png'
+                  ? isAr
+                    ? 'جارٍ التصدير...'
+                    : 'Exporting...'
+                  : isAr
+                  ? 'صورة'
+                  : 'Image'}
+              </AppButton>
+              <AppButton
+                variant="outline"
+                size="sm"
+                disabled={exportingType !== null}
+                icon={<FileSpreadsheet className="w-3.5 h-3.5" />}
+                onClick={handleDownloadExcel}
+              >
+                {isAr ? 'إكسل' : 'Excel'}
+              </AppButton>
+              <AppButton
+                variant="outline"
+                size="sm"
+                icon={<Printer className="w-3.5 h-3.5" />}
+                onClick={handlePrintPdf}
+              >
+                {isAr ? 'طباعة' : 'Print'}
               </AppButton>
               <AppButton
                 variant="secondary"
@@ -1762,6 +1874,7 @@ export const AccountStatementModal: React.FC<{
 
         {/* Printable Unified Arabic RTL Statement Document */}
         <div
+          ref={statementDocRef}
           id="mizan-pdf-statement"
           dir={isAr ? 'rtl' : 'ltr'}
           style={{ zoom: `${zoomPercent}%` }}
