@@ -522,6 +522,9 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
               {/* Check for Updates Button & Current Version */}
               <div className="pt-2 space-y-2">
                 <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                    الإصدار الحالي: <span className="font-num">v{APP_VERSION}</span>
+                  </div>
                   <AppButton
                     size="sm"
                     variant="primary"
@@ -535,12 +538,8 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                     }
                     onClick={handleCheckForUpdates}
                   >
-                    {checkingUpdate ? 'جارٍ البحث عن تحديثات...' : 'البحث عن تحديثات'}
+                    {checkingUpdate ? 'جاري البحث عن تحديثات...' : 'البحث عن تحديث جديد'}
                   </AppButton>
-                </div>
-
-                <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  الإصدار الحالي: <span className="font-num">v{APP_VERSION}</span>
                 </div>
 
                 {updateFeedback && (

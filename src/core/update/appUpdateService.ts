@@ -128,7 +128,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
       status: 'offline',
-      message: 'لا يوجد اتصال، تحقق من الإنترنت وحاول مجدداً',
+      message: 'فشل الاتصال، تحقق من اتصالك بالإنترنت وحاول مجدداً',
     };
   }
 
@@ -148,19 +148,18 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     window.clearTimeout(timeoutId);
 
     if (response.status === 404) {
-      // No published release yet on GitHub — treat as up-to-date cleanly
       return {
         status: 'up_to_date',
         currentVersion: APP_VERSION,
         latestVersion: APP_VERSION,
-        message: `تطبيقك محدث، أنت على آخر إصدار v${APP_VERSION}`,
+        message: 'أنت تستخدم أحدث إصدار من تطبيق وفّي',
       };
     }
 
     if (!response.ok) {
       return {
         status: 'error',
-        message: 'تعذر التحقق من التحديثات حالياً، حاول مرة أخرى بعد قليل.',
+        message: 'فشل الاتصال، تحقق من اتصالك بالإنترنت وحاول مجدداً',
       };
     }
 
@@ -179,7 +178,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
       const apkAsset = data.assets?.find(
         (asset) =>
           typeof asset.name === 'string' &&
-          asset.name.toLowerCase().endsWith('.apk') &&
+          (asset.name.toLowerCase().endsWith('.apk') || asset.name.toLowerCase().includes('waffi-release.apk')) &&
           typeof asset.browser_download_url === 'string'
       );
 
@@ -202,12 +201,12 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
       status: 'up_to_date',
       currentVersion: APP_VERSION,
       latestVersion,
-      message: `تطبيقك محدث، أنت على آخر إصدار v${APP_VERSION}`,
+      message: 'أنت تستخدم أحدث إصدار من تطبيق وفّي',
     };
   } catch {
     return {
       status: 'offline',
-      message: 'لا يوجد اتصال، تحقق من الإنترنت وحاول مجدداً',
+      message: 'فشل الاتصال، تحقق من اتصالك بالإنترنت وحاول مجدداً',
     };
   }
 }
