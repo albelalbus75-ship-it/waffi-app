@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -52,6 +52,14 @@ import { BackupScreen } from './feature/backup/BackupScreen';
 import { RemindersModal } from './feature/reminders/RemindersModal';
 import { GlobalSearchModal } from './feature/search/GlobalSearchModal';
 import { WaffiAssistantWidget } from './feature/assistant/WaffiAssistantWidget';
+import { APP_VERSION } from './version';
+import {
+  AppReleaseInfo,
+  checkForAppUpdate,
+  markDailyAutoUpdateCheckDone,
+  shouldRunDailyAutoUpdateCheck,
+} from './core/update/appUpdateService';
+import { AppUpdateModal } from './feature/update/AppUpdateModal';
 
 const AboutAppModal: React.FC<{
   open: boolean;
@@ -79,7 +87,7 @@ const AboutAppModal: React.FC<{
         </div>
 
         <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-          {isAr ? 'رقم الإصدار:' : 'Version:'} <span className="font-num">v1.0.0</span>
+          {isAr ? 'رقم الإصدار:' : 'Version:'} <span className="font-num">v{APP_VERSION}</span>
         </div>
 
         <div className="pt-1 flex flex-col sm:flex-row gap-2.5">
@@ -131,6 +139,25 @@ const WaffiShell: React.FC = () => {
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
   const [assistantOpenRequest, setAssistantOpenRequest] = useState(false);
+  const [autoUpdateRelease, setAutoUpdateRelease] = useState<AppReleaseInfo | null>(null);
+
+  useEffect(() => {
+    if (!authReady || !activeUser || isLocked) return;
+    if (!shouldRunDailyAutoUpdateCheck()) return;
+
+    let active = true;
+    markDailyAutoUpdateCheckDone();
+
+    void checkForAppUpdate().then((result) => {
+      if (active && result.status === 'update_available') {
+        setAutoUpdateRelease(result.release);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [authReady, activeUser, isLocked]);
 
   const handleShareApp = async () => {
     const result = await shareWaffiApp();
@@ -772,6 +799,10 @@ const WaffiShell: React.FC = () => {
         onOpenSupport={() => setSupportModalOpen(true)}
         externalOpen={assistantOpenRequest}
         onExternalOpenHandled={() => setAssistantOpenRequest(false)}
+      />
+      <AppUpdateModal
+        release={autoUpdateRelease}
+        onClose={() => setAutoUpdateRelease(null)}
       />
 
       {/* One-shot Toast Notifications */}

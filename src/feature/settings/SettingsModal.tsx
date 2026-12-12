@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Bot,
   CheckCircle2,
   Database,
   Fingerprint,
   Globe,
   Info,
+  Loader2,
   Lock,
   Moon,
+  RefreshCw,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -22,6 +25,14 @@ import { createEmptySnapshot, hashPin } from '../../data/local/database';
 import { enrollBiometric } from '../../core/security/biometrics';
 import { AppButton, AppModal, WaffiLogoMark } from '../../core/designsystem/components';
 import { useLedger } from '../../state/LedgerContext';
+import { APP_VERSION } from '../../version';
+import {
+  AppReleaseInfo,
+  checkForAppUpdate,
+  getAutoUpdateCheckEnabled,
+  setAutoUpdateCheckEnabled,
+} from '../../core/update/appUpdateService';
+import { AppUpdateModal } from '../update/AppUpdateModal';
 
 export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = ({
   open,
@@ -38,10 +49,21 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
   const [bioLoading, setBioLoading] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [assistantConfigured, setAssistantConfigured] = useState<boolean | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateFeedback, setUpdateFeedback] = useState<{
+    kind: 'up_to_date' | 'offline' | 'error';
+    text: string;
+  } | null>(null);
+  const [availableRelease, setAvailableRelease] = useState<AppReleaseInfo | null>(null);
+  const [autoUpdateEnabled, setAutoUpdateEnabled] = useState<boolean>(() =>
+    getAutoUpdateCheckEnabled()
+  );
 
   useEffect(() => {
     if (!open) return;
     let active = true;
+    setUpdateFeedback(null);
+    setAutoUpdateEnabled(getAutoUpdateCheckEnabled());
     void fetchAssistantStatus().then((res) => {
       if (active) setAssistantConfigured(res.configured);
     });
@@ -49,6 +71,38 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
       active = false;
     };
   }, [open]);
+
+  const handleCheckForUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateFeedback(null);
+    try {
+      const result = await checkForAppUpdate();
+      if (result.status === 'update_available') {
+        setAvailableRelease(result.release);
+      } else if (result.status === 'up_to_date') {
+        setUpdateFeedback({ kind: 'up_to_date', text: result.message });
+      } else if (result.status === 'offline') {
+        setUpdateFeedback({ kind: 'offline', text: result.message });
+      } else {
+        setUpdateFeedback({ kind: 'error', text: result.message });
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleToggleAutoUpdate = () => {
+    const next = !autoUpdateEnabled;
+    setAutoUpdateEnabled(next);
+    setAutoUpdateCheckEnabled(next);
+    showToast(
+      next
+        ? 'تم تفعيل البحث التلقائي عن التحديثات عند فتح التطبيق'
+        : 'تم إيقاف البحث التلقائي عن التحديثات عند فتح التطبيق',
+      'info'
+    );
+  };
 
   const handleSaveBusinessName = () => {
     settingsRepo.updateSettings({ businessName: businessName.trim() });
@@ -148,6 +202,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
   };
 
   return (
+    <>
     <AppModal
       open={open}
       onClose={onClose}
@@ -451,7 +506,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
 
           <div className="flex items-start gap-3.5">
             <WaffiLogoMark size={48} />
-            <div className="space-y-1 min-w-0">
+            <div className="space-y-1.5 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-extrabold text-[#0B3D2E] dark:text-white">
                   Waffi - وفّي
@@ -463,10 +518,83 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-relaxed">
                 تطبيق وفّي لتحصيل الديون وإدارة حسابات العملاء متعدد العملات
               </p>
-              <div className="text-[11px] font-num text-slate-500 dark:text-slate-400">
-                v1.0.0
+
+              {/* Check for Updates Button & Current Version */}
+              <div className="pt-2 space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <AppButton
+                    size="sm"
+                    variant="primary"
+                    disabled={checkingUpdate}
+                    icon={
+                      checkingUpdate ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      )
+                    }
+                    onClick={handleCheckForUpdates}
+                  >
+                    {checkingUpdate ? 'جارٍ البحث عن تحديثات...' : 'البحث عن تحديثات'}
+                  </AppButton>
+                </div>
+
+                <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                  الإصدار الحالي: <span className="font-num">v{APP_VERSION}</span>
+                </div>
+
+                {updateFeedback && (
+                  <div
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                      updateFeedback.kind === 'up_to_date'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                    }`}
+                  >
+                    {updateFeedback.kind === 'up_to_date' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    )}
+                    <span>{updateFeedback.text}</span>
+                  </div>
+                )}
               </div>
             </div>
+          </div>
+
+          {/* Automatic Daily Update Check Toggle */}
+          <div className="pt-2.5 border-t border-[#C9A227]/30 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                البحث التلقائي عن التحديثات عند فتح التطبيق
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                يفحص التحديثات بصمت مرة واحدة يومياً ويعرض تنبيهاً فقط عند توفر إصدار جديد.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoUpdateEnabled}
+              aria-label="البحث التلقائي عن التحديثات عند فتح التطبيق"
+              onClick={handleToggleAutoUpdate}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                autoUpdateEnabled ? 'bg-[#0B3D2E]' : 'bg-slate-300 dark:bg-slate-600'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  autoUpdateEnabled
+                    ? isAr
+                      ? '-translate-x-6'
+                      : 'translate-x-6'
+                    : isAr
+                    ? '-translate-x-1'
+                    : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
         </div>
 
@@ -514,5 +642,11 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
         </div>
       </div>
     </AppModal>
+
+    <AppUpdateModal
+      release={availableRelease}
+      onClose={() => setAvailableRelease(null)}
+    />
+    </>
   );
 };
