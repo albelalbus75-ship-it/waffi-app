@@ -1,4 +1,4 @@
-name: Build Waffi Release APK
+name: Build Waffi APK
 
 on:
   push:
@@ -7,81 +7,88 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
-    name: Build Waffi Release APK
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Auto bump version
+        id: version
+        run: |
+          if [ -f src/version.ts ]; then
+            CURRENT=$(grep -oP '\d+\.\d+\.\d+' src/version.ts | head -1)
+          else
+            CURRENT="1.0.0"
+          fi
+          echo "Current: $CURRENT"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+          PATCH=$((PATCH + 1))
+          NEW_VERSION="$MAJOR.$MINOR.$PATCH"
+          echo "NEW_VERSION=$NEW_VERSION" >> $GITHUB_ENV
+          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "export const APP_VERSION = \"$NEW_VERSION\";" > src/version.ts
+          echo "export const APP_NAME = \"وفّي\";" >> src/version.ts
+          cat src/version.ts
+
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
 
-      - name: Set up Java
+      - name: Cache Node Modules
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('**/package-lock.json') }}
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Web App
+        run: npm run build
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
           distribution: 'temurin'
+          java-version: '17'
 
-      - name: Install Project Dependencies
-        run: npm install --legacy-peer-deps
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
-      - name: Install Capacitor Packages
-        run: npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
-
-      - name: Verify Capacitor Android Directory
+      - name: Build APK with Retry
         run: |
-          if [ ! -d "node_modules/@capacitor/android/capacitor" ]; then
-            echo "ERROR: node_modules/@capacitor/android/capacitor does not exist! Stopping build."
-            exit 1
-          fi
-          ls -la node_modules/@capacitor/android/capacitor
-
-      - name: Build Web App & Sync Android Platform
-        run: |
-          npm run build
-          npx cap add android || echo "android already exists"
-          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#0B3D2E' --iconBackgroundColorDark '#0B3D2E' --splashBackgroundColor '#0B3D2E' --splashBackgroundColorDark '#0B3D2E'
           npx cap sync android
-          ls -la android/
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --max-workers=2 || (echo "First try failed, waiting 60s..." && sleep 60 && ./gradlew assembleRelease --max-workers=2)
 
-      - name: Configure Signing for Release APK if not set
+      - name: Rename APK
         run: |
-          if [ -f "android/app/build.gradle" ] && ! grep -q "signingConfig" android/app/build.gradle; then
-            sed -i '/release {/a \            signingConfig signingConfigs.debug' android/app/build.gradle
-          fi
+          cp android/app/build/outputs/apk/release/app-release.apk waffi-release.apk
+          ls -lh waffi-release.apk
 
-      - name: Build Release APK
-        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --stacktrace
-
-      - name: Prepare Release APK File
-        run: |
-          if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/release/waffi-release.apk
-          else
-            APK_FILE=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
-            if [ -z "$APK_FILE" ]; then
-              echo "ERROR: No release APK found in android/app/build/outputs/apk/release/"
-              exit 1
-            fi
-            cp "$APK_FILE" android/app/build/outputs/apk/release/waffi-release.apk
-          fi
-          ls -lh android/app/build/outputs/apk/release/waffi-release.apk
-
-      - name: Publish Release APK to GitHub Releases
+      - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Waffi Latest Release
+          tag_name: v${{ env.NEW_VERSION }}
+          name: "وفّي v${{ env.NEW_VERSION }}"
+          body: |
+            تحديث جديد لتطبيق وفّي
+            الإصدار: v${{ env.NEW_VERSION }}
+            - تحسينات وإصلاحات
+            - للتحميل: اضغط على waffi-release.apk
+          files: waffi-release.apk
           draft: false
           prerelease: false
-          make_latest: true
-          overwrite_files: true
-          files: android/app/build/outputs/apk/release/waffi-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
