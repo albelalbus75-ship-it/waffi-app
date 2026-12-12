@@ -172,7 +172,7 @@ const WaffiShell: React.FC = () => {
     });
 
     return () => {
-      listenerPromise.then((l) => l.remove()).catch(() => {});
+      listenerPromise.then((l: { remove: () => Promise<void> }) => l.remove()).catch(() => {});
     };
   }, [activeTab, activeOverlay, accountModalState.open, transactionModalState.open]);
 
