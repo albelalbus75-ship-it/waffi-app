@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@capacitor-community/file-opener": "^8.0.1",
+    "@capacitor/android": "^9.1.1",
     "@capacitor/core": "^9.1.1",
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/share": "^9.0.2",
@@ -34,6 +35,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
