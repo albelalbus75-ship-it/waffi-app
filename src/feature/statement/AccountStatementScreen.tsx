@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   Image as ImageIcon,
   Maximize2,
+  MessageCircle,
   Minimize2,
   Palette,
   Printer,
@@ -28,6 +29,16 @@ import {
   getTodayIsoDate,
 } from '../../core/formatting/formatters';
 import { formatMinorAmountWithFullCurrency } from '../../core/formatting/arabicWords';
+import {
+  buildArabicStatementFileName,
+  buildStatementShareCaption,
+  generateElementPdfAndPngBlobs,
+  generateStatementPdfFromData,
+} from '../../core/export/reportExporter';
+import {
+  DocumentSharePreviewModal,
+  ShareDocumentPayload,
+} from '../../core/share/DocumentSharePreviewModal';
 import {
   StatementPdfExporter,
   StatementThemeStyle,
@@ -185,7 +196,7 @@ function buildSamplePreviewStatements(today: string): AccountStatement[] {
 }
 
 export const AccountStatementScreen: React.FC = () => {
-  const { snapshot, openAccountModal, showToast } = useLedger();
+  const { snapshot, statementAccountId, openAccountModal, showToast } = useLedger();
   const lang = snapshot.app_settings.language;
   const isAr = lang === Language.AR;
   const s = getStrings(lang);
@@ -197,20 +208,28 @@ export const AccountStatementScreen: React.FC = () => {
   );
 
   const [selectedAccountId, setSelectedAccountId] = useState<string>(
-    () => activeAccounts[0]?.id ?? ''
+    () => statementAccountId || activeAccounts[0]?.id || ''
   );
   const [selectedCurrency, setSelectedCurrency] = useState<'ALL' | Currency>('ALL');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedTheme, setSelectedTheme] = useState<StatementThemeOption>(STATEMENT_THEMES[0]);
-  const [copied, setCopied] = useState(false);
-  const [exportingType, setExportingType] = useState<null | 'pdf' | 'png' | 'xlsx'>(null);
+  const [copied] = useState(false);
+  const [exportingType, setExportingType] = useState<null | 'pdf' | 'png' | 'xlsx' | 'share'>(null);
+  const [sharePreviewPayload, setSharePreviewPayload] = useState<ShareDocumentPayload | null>(null);
   const statementDocRef = useRef<HTMLDivElement | null>(null);
 
   // Popup Preview Modal state — opens in a screen-fitting popup window with zoom & resize controls
   const [isPopupOpen, setIsPopupOpen] = useState(true);
   const [windowSize, setWindowSize] = useState<PopupWindowSize>('fit');
   const [zoomPercent, setZoomPercent] = useState<number>(() => getInitialFitZoom());
+
+  useEffect(() => {
+    if (statementAccountId) {
+      setSelectedAccountId(statementAccountId);
+      setIsPopupOpen(true);
+    }
+  }, [statementAccountId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -358,22 +377,47 @@ export const AccountStatementScreen: React.FC = () => {
     }
   };
 
-  const handleShare = async () => {
-    if (statements.length === 0) return;
-    const res = await StatementPdfExporter.shareStatements({
-      statements,
-      appName: s.appName,
-      businessName: snapshot.app_settings.businessName,
-      language: lang,
-    });
-    if (res === 'copied') {
-      setCopied(true);
+  const openStatementSharePreview = async () => {
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('share');
+    try {
+      const primary = statements[0];
+      const generated = statementDocRef.current
+        ? await generateElementPdfAndPngBlobs(statementDocRef.current, { widthPx: 1040, scale: 2 })
+        : await generateStatementPdfFromData({
+            statements,
+            businessName: snapshot.app_settings.businessName,
+            language: lang,
+          });
+
+      setSharePreviewPayload({
+        kind: 'statement',
+        title: `مشاركة كشف حساب — ${primary.accountName}`,
+        primaryFileType: 'pdf',
+        pdfBlob: generated.pdfBlob,
+        pdfFileName: buildArabicStatementFileName(primary.accountName, '.pdf'),
+        pngBlob: generated.pngBlob,
+        pngFileName: buildArabicStatementFileName(primary.accountName, '.png'),
+        previewImageUrl: generated.previewDataUrl,
+        shareMessageText: buildStatementShareCaption(statements),
+        customerPhone: primary.accountPhone,
+      });
+    } catch {
       showToast(
-        isAr ? 'تم نسخ كشف الحساب للمشاركة' : 'Account statement copied to clipboard',
-        'info'
+        isAr ? 'تعذر تجهيز ملف PDF لكشف الحساب حالياً.' : 'Failed to prepare statement PDF.',
+        'error'
       );
-      window.setTimeout(() => setCopied(false), 2000);
+    } finally {
+      setExportingType(null);
     }
+  };
+
+  const handleShare = () => {
+    void openStatementSharePreview();
+  };
+
+  const handleShareWhatsApp = () => {
+    void openStatementSharePreview();
   };
 
   const renderCurrencyFilterChips = (compact = false) => {
@@ -707,7 +751,7 @@ export const AccountStatementScreen: React.FC = () => {
           ref={statementDocRef}
           id="mizan-pdf-statement"
           dir={isAr ? 'rtl' : 'ltr'}
-          className="fixed -left-[10000px] top-0 w-[880px] pointer-events-none opacity-0 print:static print:opacity-100 print:w-full"
+          className="fixed -left-[10000px] top-0 w-[1040px] pointer-events-none opacity-0 print:static print:opacity-100 print:w-full"
         >
           {renderUnifiedDocument()}
         </div>
@@ -889,6 +933,16 @@ export const AccountStatementScreen: React.FC = () => {
 
                   <button
                     type="button"
+                    onClick={handleShareWhatsApp}
+                    title={isAr ? 'مشاركة واتساب مع العميل' : 'Share via WhatsApp'}
+                    className="min-h-[34px] px-2.5 rounded-xl flex items-center justify-center gap-1 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{isAr ? 'واتساب' : 'WhatsApp'}</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handleShare}
                     title={isAr ? 'مشاركة' : 'Share'}
                     className="min-w-[34px] min-h-[34px] px-2 rounded-xl flex items-center justify-center cursor-pointer glass-6d-base glass-6d-surface"
@@ -937,6 +991,10 @@ export const AccountStatementScreen: React.FC = () => {
           </div>
         </div>
       )}
+      <DocumentSharePreviewModal
+        payload={sharePreviewPayload}
+        onClose={() => setSharePreviewPayload(null)}
+      />
     </div>
   );
 };

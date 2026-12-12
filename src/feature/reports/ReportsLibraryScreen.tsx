@@ -147,7 +147,7 @@ export const ReportsLibraryScreen: React.FC = () => {
     setExportingType('pdf');
     try {
       await exportElementToPdf(reportContentRef.current, `${getReportFileBase()}.pdf`, {
-        widthPx: 880,
+        widthPx: 1040,
       });
       showToast(
         isAr ? 'تم تصدير التقرير بصيغة PDF بنجاح' : 'Report exported as PDF',
@@ -165,7 +165,7 @@ export const ReportsLibraryScreen: React.FC = () => {
     setExportingType('png');
     try {
       await exportElementToPng(reportContentRef.current, `${getReportFileBase()}.png`, {
-        widthPx: 880,
+        widthPx: 1040,
       });
       showToast(
         isAr ? 'تم تصدير التقرير كصورة PNG بنجاح' : 'Report exported as PNG image',

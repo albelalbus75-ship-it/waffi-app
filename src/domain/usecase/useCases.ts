@@ -7,6 +7,7 @@ import {
   CashAccountEntity,
   CashAccountType,
   Currency,
+  DebtPaymentLinkEntity,
   DebtPaymentMethod,
   DebtReceipt,
   DebtReceiptType,
@@ -17,6 +18,7 @@ import {
   RestoreResult,
   TransactionDirection,
   TransactionType,
+  VoucherEntity,
 } from '../model/types';
 import {
   APP_VERSION,
@@ -62,6 +64,8 @@ export interface RecordTransactionInput {
   occurredAt: string;
   note?: string;
   cashAccountId?: string;
+  linkedDebtTransactionId?: string;
+  paymentMethod?: 'CASH' | 'TRANSFER';
   confirmCurrencyMismatch?: boolean;
   attachment?: AttachmentInput;
   createPromise?: {
@@ -294,6 +298,53 @@ export class LedgerUseCases {
 
       let savedTx: LedgerTransactionEntity;
 
+      // Resolve payment method (CASH vs TRANSFER)
+      const linkedCashAcc = input.cashAccountId
+        ? draft.cash_accounts.find((c) => c.id === input.cashAccountId)
+        : undefined;
+      const resolvedPaymentMethod: 'CASH' | 'TRANSFER' =
+        input.paymentMethod ??
+        (linkedCashAcc &&
+        (linkedCashAcc.type === CashAccountType.BANK_ACCOUNT ||
+          linkedCashAcc.type === CashAccountType.E_WALLET)
+          ? 'TRANSFER'
+          : 'CASH');
+
+      // Resolve linked debt transaction ID when recording a PAYMENT
+      let resolvedLinkedDebtId = input.linkedDebtTransactionId;
+      let resolvedLinkedDebtSeq: number | undefined;
+      if (input.type === TransactionType.PAYMENT && input.accountId) {
+        if (resolvedLinkedDebtId) {
+          const explicitDebt = draft.ledger_transactions.find(
+            (t) => t.id === resolvedLinkedDebtId && !t.deletedAt
+          );
+          if (explicitDebt) {
+            resolvedLinkedDebtSeq = explicitDebt.sequenceNumber;
+          }
+        } else {
+          // Match most recent active debt on the matching side for this account & currency
+          const matchingDebtDirection =
+            input.direction === TransactionDirection.IN
+              ? TransactionDirection.FOR_ME
+              : TransactionDirection.ON_ME;
+          const candidateDebts = draft.ledger_transactions
+            .filter(
+              (t) =>
+                !t.deletedAt &&
+                t.accountId === input.accountId &&
+                t.currency === input.currency &&
+                t.type === TransactionType.DEBT &&
+                t.direction === matchingDebtDirection
+            )
+            .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+
+          if (candidateDebts[0]) {
+            resolvedLinkedDebtId = candidateDebts[0].id;
+            resolvedLinkedDebtSeq = candidateDebts[0].sequenceNumber;
+          }
+        }
+      }
+
       if (input.id) {
         const existing = draft.ledger_transactions.find((t) => t.id === input.id);
         if (!existing) throw new Error('الحركة غير موجودة.');
@@ -305,6 +356,8 @@ export class LedgerUseCases {
         existing.occurredAt = parsedDate.toISOString();
         existing.note = input.note?.trim() || undefined;
         existing.cashAccountId = input.cashAccountId || undefined;
+        existing.linkedDebtTransactionId = resolvedLinkedDebtId || existing.linkedDebtTransactionId;
+        existing.paymentMethod = resolvedPaymentMethod;
         existing.updatedAt = now;
         savedTx = existing;
       } else {
@@ -323,10 +376,103 @@ export class LedgerUseCases {
           occurredAt: parsedDate.toISOString(),
           note: input.note?.trim() || undefined,
           cashAccountId: input.cashAccountId || undefined,
+          linkedDebtTransactionId: resolvedLinkedDebtId,
+          paymentMethod: resolvedPaymentMethod,
           createdAt: now,
           updatedAt: now,
         };
         draft.ledger_transactions.push(savedTx);
+      }
+
+      // Ensure vouchers & debt_payments arrays exist on older snapshots
+      if (!Array.isArray(draft.vouchers)) draft.vouchers = [];
+      if (!Array.isArray(draft.debt_payments)) draft.debt_payments = [];
+
+      // Auto-link payment to original debt in debt_payments table
+      if (
+        savedTx.type === TransactionType.PAYMENT &&
+        savedTx.accountId &&
+        resolvedLinkedDebtId &&
+        resolvedLinkedDebtSeq !== undefined
+      ) {
+        const existingLink = draft.debt_payments.find(
+          (dp) => dp.paymentTransactionId === savedTx.id
+        );
+        if (existingLink) {
+          existingLink.debtTransactionId = resolvedLinkedDebtId;
+          existingLink.debtSequenceNumber = resolvedLinkedDebtSeq;
+          existingLink.amountMinor = savedTx.amountMinor;
+          existingLink.currency = savedTx.currency;
+          existingLink.date = savedTx.occurredAt;
+          existingLink.paymentMethod = resolvedPaymentMethod;
+        } else {
+          const link: DebtPaymentLinkEntity = {
+            id: generateId('dp'),
+            paymentTransactionId: savedTx.id,
+            debtTransactionId: resolvedLinkedDebtId,
+            debtSequenceNumber: resolvedLinkedDebtSeq,
+            accountId: savedTx.accountId,
+            amountMinor: savedTx.amountMinor,
+            currency: savedTx.currency,
+            date: savedTx.occurredAt,
+            paymentMethod: resolvedPaymentMethod,
+            createdAt: now,
+          };
+          draft.debt_payments.push(link);
+        }
+      }
+
+      // Auto-generate or update sequential official voucher for DEBT / PAYMENT
+      if (savedTx.type === TransactionType.DEBT || savedTx.type === TransactionType.PAYMENT) {
+        const acc = savedTx.accountId
+          ? draft.accounts.find((a) => a.id === savedTx.accountId)
+          : undefined;
+        const voucherType: 'RECEIPT' | 'DISBURSEMENT' =
+          savedTx.type === TransactionType.PAYMENT
+            ? savedTx.direction === TransactionDirection.IN
+              ? 'RECEIPT'
+              : 'DISBURSEMENT'
+            : savedTx.direction === TransactionDirection.ON_ME
+            ? 'RECEIPT'
+            : 'DISBURSEMENT';
+
+        const existingVoucher = draft.vouchers.find((v) => v.transactionId === savedTx.id);
+        if (existingVoucher) {
+          existingVoucher.voucherType = voucherType;
+          existingVoucher.accountId = savedTx.accountId;
+          existingVoucher.accountName = acc?.name ?? existingVoucher.accountName;
+          existingVoucher.amountMinor = savedTx.amountMinor;
+          existingVoucher.currency = savedTx.currency;
+          existingVoucher.date = savedTx.occurredAt;
+          existingVoucher.paymentMethod = resolvedPaymentMethod;
+          existingVoucher.linkedDebtTransactionId = savedTx.linkedDebtTransactionId;
+          existingVoucher.note = savedTx.note;
+          existingVoucher.updatedAt = now;
+        } else {
+          let maxVoucherSeq = 1000;
+          for (const v of draft.vouchers) {
+            if (v.sequenceNumber > maxVoucherSeq) maxVoucherSeq = v.sequenceNumber;
+          }
+          const nextVoucherSeq = Math.max(maxVoucherSeq + 1, savedTx.sequenceNumber);
+          const voucher: VoucherEntity = {
+            id: generateId('vch'),
+            voucherNumber: `WF-${nextVoucherSeq}`,
+            sequenceNumber: nextVoucherSeq,
+            voucherType,
+            transactionId: savedTx.id,
+            linkedDebtTransactionId: savedTx.linkedDebtTransactionId,
+            accountId: savedTx.accountId,
+            accountName: acc?.name ?? 'حركة عامة',
+            amountMinor: savedTx.amountMinor,
+            currency: savedTx.currency,
+            date: savedTx.occurredAt,
+            paymentMethod: resolvedPaymentMethod,
+            note: savedTx.note,
+            createdAt: now,
+            updatedAt: now,
+          };
+          draft.vouchers.push(voucher);
+        }
       }
 
       if (input.attachment) {

@@ -10,6 +10,8 @@ jobs:
   build-apk:
     name: Build Waffi Release APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout Repository
@@ -57,8 +59,29 @@ jobs:
       - name: Build Release APK
         run: cd android && chmod +x gradlew && ./gradlew assembleRelease --stacktrace
 
-      - name: Upload Release APK
-        uses: actions/upload-artifact@v4
+      - name: Prepare Release APK File
+        run: |
+          if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/release/waffi-release.apk
+          else
+            APK_FILE=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+            if [ -z "$APK_FILE" ]; then
+              echo "ERROR: No release APK found in android/app/build/outputs/apk/release/"
+              exit 1
+            fi
+            cp "$APK_FILE" android/app/build/outputs/apk/release/waffi-release.apk
+          fi
+          ls -lh android/app/build/outputs/apk/release/waffi-release.apk
+
+      - name: Publish Release APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: waffi-release-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          tag_name: latest
+          name: Waffi Latest Release
+          draft: false
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
+          files: android/app/build/outputs/apk/release/waffi-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

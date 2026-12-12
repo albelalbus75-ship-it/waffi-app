@@ -84,6 +84,8 @@ export interface LedgerContextValue {
   selectedAccountId: string | null;
   openAccountDetails: (accountId: string) => void;
   closeAccountDetails: () => void;
+  statementAccountId: string | null;
+  openAccountStatement: (accountId: string) => void;
   // Overlay views
   activeOverlay: null | 'settings' | 'backup' | 'reminders' | 'search' | 'about';
   setActiveOverlay: (overlay: null | 'settings' | 'backup' | 'reminders' | 'search' | 'about') => void;
@@ -121,6 +123,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [snapshot, setSnapshot] = useState<DatabaseSnapshot>(() => singletonDb.getSnapshot());
   const [activeTab, setActiveTabState] = useState<AppDestination>('home');
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [statementAccountId, setStatementAccountId] = useState<string | null>(null);
   const [activeOverlay, setActiveOverlay] = useState<
     null | 'settings' | 'backup' | 'reminders' | 'search' | 'about'
   >(null);
@@ -519,6 +522,13 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSelectedAccountId(null);
   }, []);
 
+  const openAccountStatement = useCallback((accountId: string) => {
+    setStatementAccountId(accountId);
+    setSelectedAccountId(null);
+    setActiveOverlay(null);
+    setActiveTabState('account_statement');
+  }, []);
+
   const openAccountModal = useCallback((editAccountId?: string) => {
     setAccountModalState({ open: true, editAccountId });
   }, []);
@@ -562,6 +572,8 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       selectedAccountId,
       openAccountDetails,
       closeAccountDetails,
+      statementAccountId,
+      openAccountStatement,
       activeOverlay,
       setActiveOverlay,
       openAccountModal,
@@ -593,6 +605,8 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       selectedAccountId,
       openAccountDetails,
       closeAccountDetails,
+      statementAccountId,
+      openAccountStatement,
       activeOverlay,
       openAccountModal,
       accountModalState,

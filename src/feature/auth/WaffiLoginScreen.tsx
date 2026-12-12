@@ -11,11 +11,13 @@ import {
   Lock,
   MessageCircle,
   PhoneCall,
+  Share2,
   ShieldCheck,
   User,
   UserCheck,
   X,
 } from 'lucide-react';
+import { shareWaffiApp } from '../../core/share/shareApp';
 import {
   AppUser,
   DEFAULT_DEVELOPER_PROFILE,
@@ -58,6 +60,15 @@ export const WaffiLoginScreen: React.FC<WaffiLoginScreenProps> = ({
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
   const [bioState, setBioState] = useState<'idle' | 'scanning' | 'verified'>('idle');
   const [isForgotModalOpen, setIsForgotModalOpen] = useState<boolean>(false);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+
+  const handleShareApp = async () => {
+    const result = await shareWaffiApp();
+    if (result === 'copied') {
+      setShareToast('تم نسخ رابط التحميل');
+      window.setTimeout(() => setShareToast(null), 3000);
+    }
+  };
 
   // First-Run Setup Wizard state
   const [setupFullName, setSetupFullName] = useState<string>('مدير النظام');
@@ -307,16 +318,27 @@ export const WaffiLoginScreen: React.FC<WaffiLoginScreenProps> = ({
             )}
           </div>
 
-          <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3 text-xs">
+          <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2.5 text-xs">
             <span className="text-emerald-200/80">تطوير: م. بلال البحري</span>
-            <button
-              type="button"
-              onClick={() => setShowDeveloperScreen(true)}
-              className="text-[#C9A227] hover:underline font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Headphones className="w-3.5 h-3.5" />
-              <span>التواصل والدعم</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handleShareApp()}
+                className="text-emerald-100 hover:text-[#C9A227] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5 text-[#C9A227]" />
+                <span>مشاركة التطبيق</span>
+              </button>
+              <span className="text-white/25" aria-hidden="true">|</span>
+              <button
+                type="button"
+                onClick={() => setShowDeveloperScreen(true)}
+                className="text-[#C9A227] hover:underline font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>التواصل والدعم</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -774,6 +796,16 @@ export const WaffiLoginScreen: React.FC<WaffiLoginScreenProps> = ({
               </a>
             </div>
           </div>
+        </div>
+      )}
+      {shareToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 inset-x-4 sm:inset-x-auto sm:end-6 z-50 mx-auto sm:mx-0 max-w-xs px-4 py-2.5 rounded-xl bg-[#0B3D2E] text-white border border-[#C9A227] shadow-xl text-xs font-bold flex items-center justify-center gap-2"
+        >
+          <Share2 className="w-3.5 h-3.5 text-[#C9A227] shrink-0" />
+          <span>{shareToast}</span>
         </div>
       )}
     </div>

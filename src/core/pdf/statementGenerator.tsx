@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   Check,
   Copy,
@@ -13,10 +14,18 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  buildArabicStatementFileName,
+  buildStatementShareCaption,
   exportAccountStatementsToExcel,
   exportElementToPdf,
   exportElementToPng,
+  generateElementPdfAndPngBlobs,
+  generateStatementPdfFromData,
 } from '../export/reportExporter';
+import {
+  DocumentSharePreviewModal,
+  ShareDocumentPayload,
+} from '../share/DocumentSharePreviewModal';
 import {
   AccountEntity,
   AccountStatement,
@@ -350,6 +359,36 @@ export const UnifiedAccountStatementDocument: React.FC<{
   const s = getStrings(language);
   const today = getTodayIsoDate();
 
+  const [clientQrUrl, setClientQrUrl] = useState<string | null>(null);
+  const firstAccountId = statements[0]?.accountId ?? '';
+  const firstAccountName = statements[0]?.accountName ?? '';
+  const firstAccountPhone = statements[0]?.accountPhone ?? '';
+
+  useEffect(() => {
+    if (!firstAccountId) {
+      setClientQrUrl(null);
+      return;
+    }
+    let active = true;
+    const payload = `WAFFI-CLIENT|ID:${firstAccountId}|NAME:${firstAccountName}|PHONE:${
+      firstAccountPhone || '-'
+    }|DATE:${today}`;
+    QRCode.toDataURL(payload, {
+      width: 140,
+      margin: 1,
+      color: { dark: '#0B3D2E', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (active) setClientQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setClientQrUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [firstAccountId, firstAccountName, firstAccountPhone, today]);
+
   const txMap = useMemo(
     () => new Map(allTransactions.map((t) => [t.id, t])),
     [allTransactions]
@@ -380,36 +419,36 @@ export const UnifiedAccountStatementDocument: React.FC<{
       style={{
         borderColor: theme.borderHex,
       }}
-      className="bg-white text-slate-900 border-2 rounded-3xl overflow-hidden shadow-lg"
+      className="bg-white text-slate-900 border-2 rounded-2xl overflow-hidden shadow-md"
     >
-      {/* Top Executive Ribbon Accent (Page 1 only) */}
+      {/* Top Executive Ribbon Accent */}
       <div
         style={{
           background: `linear-gradient(90deg, ${theme.primaryHex} 0%, ${theme.secondaryHex} 100%)`,
         }}
-        className="h-3 w-full"
+        className="h-1.5 w-full"
       />
 
-      <div className="p-5 sm:p-7 space-y-6">
+      <div className="p-3.5 sm:p-4 space-y-3">
         {/* ============================================================
-            1. SINGLE UNIFIED HEADER (Appears ONCE on first page only)
+            1. COMPACT SINGLE HEADER (2 tight rows, zero duplicated info)
            ============================================================ */}
-        <header className="space-y-4">
+        <header className="space-y-2">
           <div
             style={{
               borderBottomColor: theme.primaryHex,
             }}
-            className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b-2"
+            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pb-2 border-b-2"
           >
-            <div className="flex items-start gap-3.5">
-              <WaffiLogoMark size={48} />
-              <div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <WaffiLogoMark size={36} />
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1
                     style={{ color: theme.primaryHex }}
-                    className="text-lg sm:text-xl font-extrabold tracking-tight"
+                    className="text-base sm:text-lg font-extrabold leading-snug"
                   >
-                    {isAr ? 'وَفّي - كشف حساب' : 'وَفّي - كشف حساب (Waffi Statement)'}
+                    {isAr ? 'وفّي - كشف حساب' : 'Waffi - Account Statement'}
                   </h1>
                   <span
                     style={{
@@ -417,99 +456,86 @@ export const UnifiedAccountStatementDocument: React.FC<{
                       borderColor: '#C9A227',
                       color: '#C9A227',
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold border"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border leading-none"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <ShieldCheck className="w-3 h-3" />
                     {s.appSubtitle}
                   </span>
                 </div>
-                <div className="text-xs font-bold text-slate-600 mt-0.5">
+                <div className="text-[11px] font-semibold text-slate-600 leading-tight mt-0.5 truncate">
                   {s.appName}
                   {businessName ? ` — ${businessName}` : ''}
                 </div>
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 mt-1">
-                  {isAr
-                    ? `العميل: ${primaryStmt.accountName}`
-                    : `Client: ${primaryStmt.accountName}`}
-                </h2>
               </div>
             </div>
 
-            {/* Unified Statement Metadata Box: Statement Number, Print Date, Display Currency */}
+            {/* Compact Statement Ref & Print Date */}
             <div
               style={{
                 backgroundColor: theme.softBgHex,
                 borderColor: theme.borderHex,
               }}
-              className="border rounded-2xl p-3.5 text-xs space-y-1.5 min-w-[250px]"
+              className="border rounded-xl px-3 py-1.5 text-[11px] space-y-0.5 shrink-0"
             >
               <div className="flex items-center justify-between gap-3">
                 <span className="text-slate-500 font-medium">
-                  {isAr ? 'رقم الكشف:' : 'Statement No:'}
+                  {isAr ? 'رقم الكشف:' : 'No:'}
                 </span>
                 <span className="font-num font-bold text-slate-900">{unifiedSerial}</span>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-slate-500 font-medium">
-                  {isAr ? 'تاريخ الطباعة (ميلادي):' : 'Print Date:'}
+                  {isAr ? 'تاريخ الطباعة:' : 'Printed:'}
                 </span>
                 <span className="font-num font-bold text-slate-900">
                   {formatDateTimeDisplay(primaryStmt.generatedAtIso, language)}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-200/80">
-                <span className="text-slate-500 font-medium">
-                  {isAr ? 'عملة العرض:' : 'Display Currency:'}
-                </span>
-                <span style={{ color: theme.primaryHex }} className="font-extrabold">
-                  {displayCurrencyLabel}
-                </span>
-              </div>
             </div>
           </div>
 
-          {/* Client Info & Period Strip (Shown ONCE in the unified header) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/80 text-xs divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200">
-            <div className="p-3.5">
-              <div className="text-[11px] font-semibold text-slate-500">
-                {isAr ? 'اسم العميل / الحساب' : 'Client / Account Name'}
-              </div>
-              <div className="text-sm font-extrabold text-slate-900 mt-1 truncate">
+          {/* Single-Row Client, Phone, Period & Currency Strip */}
+          <div className="grid grid-cols-2 md:grid-cols-4 border border-slate-200 rounded-xl overflow-hidden bg-slate-50/80 text-[11px] divide-y md:divide-y-0 md:divide-x md:divide-x-reverse divide-slate-200">
+            <div className="px-2.5 py-1.5">
+              <span className="text-[10px] font-semibold text-slate-500 block leading-tight">
+                {isAr ? 'اسم العميل' : 'Client'}
+              </span>
+              <span className="text-xs font-extrabold text-slate-900 block truncate mt-0.5">
                 {primaryStmt.accountName}
-              </div>
+              </span>
             </div>
-            <div className="p-3.5">
-              <div className="text-[11px] font-semibold text-slate-500">
-                {isAr ? 'رقم الهاتف' : 'Phone Number'}
-              </div>
-              <div dir="ltr" className="text-sm font-bold font-num text-slate-900 mt-1 text-start">
-                {primaryStmt.accountPhone || (isAr ? 'غير مسجل' : 'Not registered')}
-              </div>
+            <div className="px-2.5 py-1.5">
+              <span className="text-[10px] font-semibold text-slate-500 block leading-tight">
+                {isAr ? 'الهاتف' : 'Phone'}
+              </span>
+              <span dir="ltr" className="text-xs font-bold font-num text-slate-900 inline-block mt-0.5">
+                {primaryStmt.accountPhone || (isAr ? 'غير مسجل' : '—')}
+              </span>
             </div>
-            <div className="p-3.5">
-              <div className="text-[11px] font-semibold text-slate-500">
-                {isAr ? 'الفترة (من — إلى)' : 'Period (From — To)'}
-              </div>
-              <div className="text-xs font-bold font-num text-slate-900 mt-1">
+            <div className="px-2.5 py-1.5">
+              <span className="text-[10px] font-semibold text-slate-500 block leading-tight">
+                {isAr ? 'الفترة' : 'Period'}
+              </span>
+              <span className="text-[11px] font-bold font-num text-slate-900 block mt-0.5 whitespace-nowrap">
                 {formattedFromDate} ← {formattedToDate}
-              </div>
+              </span>
             </div>
-            <div className="p-3.5">
-              <div className="text-[11px] font-semibold text-slate-500">
-                {isAr ? 'عملة العرض' : 'Display Currency'}
-              </div>
-              <div style={{ color: theme.primaryHex }} className="text-xs font-extrabold mt-1">
+            <div className="px-2.5 py-1.5">
+              <span className="text-[10px] font-semibold text-slate-500 block leading-tight">
+                {isAr ? 'العملة' : 'Currency'}
+              </span>
+              <span style={{ color: theme.primaryHex }} className="text-[11px] font-extrabold block mt-0.5 truncate">
                 {displayCurrencyLabel}
-              </div>
+              </span>
             </div>
           </div>
         </header>
 
         {/* ============================================================
-            2. PER-CURRENCY SECTIONS (Middle: Title + Table + Currency Summary ONLY)
-               NO client info or header repeated here. Flows naturally without forced page breaks.
+            2. COMPACT PER-CURRENCY SECTIONS
+               Banner + Compact Table with integrated Totals Footer + 1-line Tafqeet
            ============================================================ */}
-        <div className="space-y-7">
+        <div className="space-y-3">
           {statements.map((stmt, sectionIdx) => {
             const currencyFullName = isAr ? stmt.currencyNameAr : stmt.currencyNameEn;
             const sectionHeading = getCurrencySectionHeading(stmt.currency, language);
@@ -519,45 +545,62 @@ export const UnifiedAccountStatementDocument: React.FC<{
                 : stmt.finalBalanceMinor < 0
                 ? s.common.onMe
                 : s.common.settled;
+            const showOpeningRow = stmt.openingBalanceMinor !== 0;
 
             return (
               <section
                 key={stmt.currency}
-                className="statement-currency-section space-y-3.5"
+                className="statement-currency-section space-y-1.5"
               >
-                {/* Clear Section Title for this Currency */}
+                {/* Slim Single-Line Currency Section Banner */}
                 <div
                   style={{
                     backgroundColor: theme.softBgHex,
                     borderColor: theme.borderHex,
                     borderInlineStartColor: theme.primaryHex,
                   }}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-s-4"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-s-4"
                 >
                   <div className="flex items-center gap-2">
                     <span
                       style={{ backgroundColor: theme.primaryHex }}
-                      className="w-6 h-6 rounded-lg text-white text-xs font-num font-bold inline-flex items-center justify-center shrink-0"
+                      className="w-5 h-5 rounded text-white text-[11px] font-num font-bold inline-flex items-center justify-center shrink-0"
                     >
                       {sectionIdx + 1}
                     </span>
                     <h3
                       style={{ color: theme.primaryHex }}
-                      className="text-sm sm:text-base font-extrabold"
+                      className="text-xs sm:text-sm font-extrabold"
                     >
                       {sectionHeading}
                     </h3>
                   </div>
-                  <span className="text-[11px] font-bold text-slate-600 font-num">
-                    {isAr
-                      ? `عدد الحركات: ${stmt.transactions.length}`
-                      : `Transactions: ${stmt.transactions.length}`}
-                  </span>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600 font-num">
+                    <span>
+                      {isAr
+                        ? `الافتتاحي: ${formatMinorAmountWithFullCurrency(
+                            stmt.openingBalanceMinor,
+                            stmt.currency,
+                            language
+                          )}`
+                        : `Opening: ${formatMinorAmountWithFullCurrency(
+                            stmt.openingBalanceMinor,
+                            stmt.currency,
+                            language
+                          )}`}
+                    </span>
+                    <span className="text-slate-300">|</span>
+                    <span>
+                      {isAr
+                        ? `الحركات: ${stmt.transactions.length}`
+                        : `Entries: ${stmt.transactions.length}`}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Transactions Table for THIS currency ONLY */}
-                <div className="overflow-x-auto rounded-2xl border border-slate-300 shadow-2xs">
-                  <table className="w-full text-xs border-collapse">
+                {/* Compact Transactions Table + Integrated Totals Footer Row */}
+                <div className="overflow-x-auto rounded-xl border border-slate-300">
+                  <table className="w-full text-[11px] border-collapse">
                     <thead>
                       <tr
                         style={{
@@ -565,73 +608,67 @@ export const UnifiedAccountStatementDocument: React.FC<{
                         }}
                         className="text-white"
                       >
-                        <th className="py-2.5 px-3 text-start font-bold border-e border-white/15">
-                          {isAr ? 'رقم القيد' : 'Ref #'}
+                        <th className="py-1.5 px-2 text-start font-bold border-e border-white/15 whitespace-nowrap">
+                          {isAr ? 'القيد' : 'Ref'}
                         </th>
-                        <th className="py-2.5 px-3 text-start font-bold border-e border-white/15">
-                          {isAr ? 'التاريخ الميلادي' : 'Date'}
+                        <th className="py-1.5 px-2 text-start font-bold border-e border-white/15 whitespace-nowrap">
+                          {isAr ? 'التاريخ' : 'Date'}
                         </th>
-                        <th className="py-2.5 px-3 text-start font-bold border-e border-white/15">
-                          {isAr ? 'نوع الحركة والحالة' : 'Type & Status'}
+                        <th className="py-1.5 px-2 text-start font-bold border-e border-white/15 whitespace-nowrap">
+                          {isAr ? 'النوع والحالة' : 'Type & Status'}
                         </th>
-                        <th className="py-2.5 px-3 text-start font-bold border-e border-white/15">
-                          {isAr ? 'البيان والتفاصيل' : 'Statement / Details'}
+                        <th className="py-1.5 px-2 text-start font-bold border-e border-white/15">
+                          {isAr ? 'البيان' : 'Details'}
                         </th>
-                        <th className="py-2.5 px-3 text-end font-bold border-e border-white/15">
-                          {isAr
-                            ? `مدين / مبيعات (${currencyFullName})`
-                            : `Debit (${currencyFullName})`}
+                        <th className="py-1.5 px-2 text-end font-bold border-e border-white/15 whitespace-nowrap">
+                          {isAr ? 'مدين' : 'Debit'}
                         </th>
-                        <th className="py-2.5 px-3 text-end font-bold border-e border-white/15">
-                          {isAr
-                            ? `دائن / مسدد (${currencyFullName})`
-                            : `Credit / Paid (${currencyFullName})`}
+                        <th className="py-1.5 px-2 text-end font-bold border-e border-white/15 whitespace-nowrap">
+                          {isAr ? 'دائن' : 'Credit'}
                         </th>
-                        <th className="py-2.5 px-3 text-end font-bold">
-                          {isAr
-                            ? `الرصيد المتبقي (${currencyFullName})`
-                            : `Balance (${currencyFullName})`}
+                        <th className="py-1.5 px-2 text-end font-bold whitespace-nowrap">
+                          {isAr ? 'الرصيد' : 'Balance'}
                         </th>
                       </tr>
                     </thead>
 
                     <tbody className="divide-y divide-slate-200">
-                      {/* Opening Balance Row for this currency */}
-                      <tr className="bg-slate-100/90 font-semibold text-slate-700">
-                        <td className="py-2 px-3 font-num text-slate-500 border-e border-slate-200">
-                          #0000
-                        </td>
-                        <td className="py-2 px-3 font-num whitespace-nowrap border-e border-slate-200">
-                          {formattedFromDate}
-                        </td>
-                        <td className="py-2 px-3 whitespace-nowrap border-e border-slate-200">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-200 text-slate-800">
-                            {isAr ? 'رصيد افتتاحي' : 'Opening Balance'}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-slate-700 border-e border-slate-200">
-                          {isAr
-                            ? `الرصيد الافتتاحي المرحّل بعملة ${currencyFullName}`
-                            : `Opening balance brought forward in ${currencyFullName}`}
-                        </td>
-                        <td className="py-2 px-3 text-end font-num text-slate-400 border-e border-slate-200">
-                          —
-                        </td>
-                        <td className="py-2 px-3 text-end font-num text-slate-400 border-e border-slate-200">
-                          —
-                        </td>
-                        <td className="py-2 px-3 text-end font-num font-extrabold text-slate-900 whitespace-nowrap">
-                          {formatMinorAmountWithFullCurrency(
-                            stmt.openingBalanceMinor,
-                            stmt.currency,
-                            language
-                          )}
-                        </td>
-                      </tr>
+                      {/* Only show dedicated Opening Balance row when non-zero to avoid wasted lines */}
+                      {showOpeningRow && (
+                        <tr className="bg-slate-100/90 font-semibold text-slate-700">
+                          <td className="py-1.5 px-2 font-num text-slate-500 border-e border-slate-200 whitespace-nowrap">
+                            #0000
+                          </td>
+                          <td className="py-1.5 px-2 font-num whitespace-nowrap border-e border-slate-200">
+                            {formattedFromDate}
+                          </td>
+                          <td className="py-1.5 px-2 whitespace-nowrap border-e border-slate-200">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-800">
+                              {isAr ? 'افتتاحي' : 'Opening'}
+                            </span>
+                          </td>
+                          <td className="py-1.5 px-2 text-slate-700 border-e border-slate-200">
+                            {isAr ? 'رصيد افتتاحي مرحّل' : 'Opening balance brought forward'}
+                          </td>
+                          <td className="py-1.5 px-2 text-end font-num text-slate-400 border-e border-slate-200">
+                            —
+                          </td>
+                          <td className="py-1.5 px-2 text-end font-num text-slate-400 border-e border-slate-200">
+                            —
+                          </td>
+                          <td className="py-1.5 px-2 text-end font-num font-extrabold text-slate-900 whitespace-nowrap">
+                            {formatMinorAmountWithFullCurrency(
+                              stmt.openingBalanceMinor,
+                              stmt.currency,
+                              language
+                            )}
+                          </td>
+                        </tr>
+                      )}
 
                       {stmt.transactions.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-6 text-center text-slate-500">
+                          <td colSpan={7} className="py-3 text-center text-slate-500">
                             {isAr
                               ? `لا توجد حركات مسجلة بعملة ${currencyFullName} خلال الفترة المحددة.`
                               : `No transactions recorded in ${currencyFullName} during this period.`}
@@ -661,14 +698,14 @@ export const UnifiedAccountStatementDocument: React.FC<{
                                   : 'bg-slate-50/60 hover:bg-blue-50/40'
                               }
                             >
-                              <td className="py-2 px-3 font-num font-semibold text-slate-600 border-e border-slate-200">
+                              <td className="py-1.5 px-2 font-num font-semibold text-slate-600 border-e border-slate-200 whitespace-nowrap">
                                 #{row.sequenceNumber}
                               </td>
-                              <td className="py-2 px-3 font-num font-semibold text-slate-800 whitespace-nowrap border-e border-slate-200">
+                              <td className="py-1.5 px-2 font-num font-semibold text-slate-800 whitespace-nowrap border-e border-slate-200">
                                 {formatDateDisplay(row.occurredAt, language)}
                               </td>
-                              <td className="py-2 px-3 whitespace-nowrap border-e border-slate-200">
-                                <div className="inline-flex items-center gap-1.5 flex-wrap">
+                              <td className="py-1.5 px-2 whitespace-nowrap border-e border-slate-200">
+                                <div className="inline-flex items-center gap-1 whitespace-nowrap">
                                   <span className="font-bold text-slate-900">
                                     {s.transactionTypes[row.type]}
                                   </span>
@@ -677,10 +714,10 @@ export const UnifiedAccountStatementDocument: React.FC<{
                                   )}
                                 </div>
                               </td>
-                              <td className="py-2 px-3 text-slate-700 max-w-[260px] border-e border-slate-200">
+                              <td className="py-1.5 px-2 text-slate-700 border-e border-slate-200">
                                 {row.note || '—'}
                               </td>
-                              <td className="py-2 px-3 text-end font-num font-bold text-emerald-700 whitespace-nowrap border-e border-slate-200">
+                              <td className="py-1.5 px-2 text-end font-num font-bold text-emerald-700 whitespace-nowrap border-e border-slate-200">
                                 {row.debitMinor > 0
                                   ? formatMinorAmountWithFullCurrency(
                                       row.debitMinor,
@@ -689,7 +726,7 @@ export const UnifiedAccountStatementDocument: React.FC<{
                                     )
                                   : '—'}
                               </td>
-                              <td className="py-2 px-3 text-end font-num font-bold text-red-600 whitespace-nowrap border-e border-slate-200">
+                              <td className="py-1.5 px-2 text-end font-num font-bold text-red-600 whitespace-nowrap border-e border-slate-200">
                                 {row.creditMinor > 0
                                   ? formatMinorAmountWithFullCurrency(
                                       row.creditMinor,
@@ -698,7 +735,7 @@ export const UnifiedAccountStatementDocument: React.FC<{
                                     )
                                   : '—'}
                               </td>
-                              <td className="py-2 px-3 text-end font-num font-extrabold text-slate-900 whitespace-nowrap">
+                              <td className="py-1.5 px-2 text-end font-num font-extrabold text-slate-900 whitespace-nowrap">
                                 {formatMinorAmountWithFullCurrency(
                                   row.runningBalanceMinor,
                                   stmt.currency,
@@ -710,185 +747,37 @@ export const UnifiedAccountStatementDocument: React.FC<{
                         })
                       )}
                     </tbody>
-                  </table>
-                </div>
 
-                {/* Summary Strip for THIS Currency ONLY (Sales/Debit, Paid/Credit, Remaining Balance) */}
-                <div className="statement-avoid-break space-y-2">
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/90">
-                      <div className="text-[11px] font-semibold text-slate-500">
-                        {isAr ? 'الرصيد الافتتاحي' : 'Opening Balance'}
-                      </div>
-                      <div className="text-xs sm:text-sm font-extrabold font-num text-slate-900 mt-1">
-                        {formatMinorAmountWithFullCurrency(
-                          stmt.openingBalanceMinor,
-                          stmt.currency,
-                          language
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/70">
-                      <div className="text-[11px] font-bold text-emerald-900">
-                        {isAr ? 'إجمالي المبيعات / المدين' : 'Total Sales / Debit'}
-                      </div>
-                      <div className="text-xs sm:text-sm font-extrabold font-num text-emerald-700 mt-1">
-                        {formatMinorAmountWithFullCurrency(
-                          stmt.totalDebitMinor,
-                          stmt.currency,
-                          language
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="p-3 rounded-xl border border-red-200 bg-red-50/70">
-                      <div className="text-[11px] font-bold text-red-900">
-                        {isAr ? 'إجمالي المسدد / الدائن' : 'Total Paid / Credit'}
-                      </div>
-                      <div className="text-xs sm:text-sm font-extrabold font-num text-red-600 mt-1">
-                        {formatMinorAmountWithFullCurrency(
-                          stmt.totalCreditMinor,
-                          stmt.currency,
-                          language
-                        )}
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        backgroundColor: theme.softBgHex,
-                        borderColor: theme.borderHex,
-                      }}
-                      className="p-3 rounded-xl border-2"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span
-                          style={{ color: theme.primaryHex }}
-                          className="text-[11px] font-extrabold"
-                        >
-                          {isAr ? 'الرصيد المتبقي لهذه العملة' : 'Remaining Balance'}
-                        </span>
-                        <span
-                          style={{ backgroundColor: theme.primaryHex }}
-                          className="text-[10px] font-bold px-1.5 py-0.5 rounded text-white"
-                        >
-                          {directionWord}
-                        </span>
-                      </div>
-                      <div
-                        style={{ color: theme.primaryHex }}
-                        className="text-xs sm:text-sm font-extrabold font-num mt-1"
+                    {/* Integrated Totals Row — replaces 4 tall stacked summary cards */}
+                    <tfoot>
+                      <tr
+                        style={{
+                          backgroundColor: theme.softBgHex,
+                          borderTopColor: theme.borderHex,
+                        }}
+                        className="border-t-2 font-extrabold"
                       >
-                        {formatMinorAmountWithFullCurrency(
-                          Math.abs(stmt.finalBalanceMinor),
-                          stmt.currency,
-                          language
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Arabic Tafqeet for this currency */}
-                  <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500 font-semibold">
-                      {isAr
-                        ? `الرصيد المتبقي كتابةً (${currencyFullName}):`
-                        : `Remaining Balance in Words (${currencyFullName}):`}
-                    </span>
-                    <strong style={{ color: theme.primaryHex }} className="font-extrabold">
-                      {amountMinorToArabicWords(Math.abs(stmt.finalBalanceMinor), stmt.currency)} (
-                      {directionWord})
-                    </strong>
-                  </div>
-                </div>
-              </section>
-            );
-          })}
-        </div>
-
-        {/* ============================================================
-            3. SINGLE UNIFIED FOOTER (Appears ONCE on the very last page)
-               - Independent Grand Totals per Currency (NEVER mixed!)
-               - Signatures: Accountant / Client + Seal
-               - Statement Note
-           ============================================================ */}
-        <footer className="statement-avoid-break space-y-5 pt-5 border-t-2 border-slate-300">
-          {/* Independent Grand Totals Summary Table (Strictly separated per currency) */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3
-                style={{ color: theme.primaryHex }}
-                className="text-sm font-extrabold"
-              >
-                {isAr
-                  ? 'الإجمالي العام لكل عملة بشكل مستقل (دون جمع أو تحويل بين العملات)'
-                  : 'Grand Summary by Currency (Strictly Independent — No Currency Mixing)'}
-              </h3>
-              <span className="text-[11px] font-semibold text-slate-500">
-                {isAr
-                  ? `${statements.length} عملة مستقلة`
-                  : `${statements.length} independent currenc${statements.length > 1 ? 'ies' : 'y'}`}
-              </span>
-            </div>
-
-            <div className="overflow-x-auto rounded-2xl border border-slate-300">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr
-                    style={{
-                      backgroundColor: theme.softBgHex,
-                      color: theme.primaryHex,
-                    }}
-                    className="border-b border-slate-300"
-                  >
-                    <th className="py-2.5 px-3 text-start font-extrabold border-e border-slate-200">
-                      {isAr ? 'العملة' : 'Currency'}
-                    </th>
-                    <th className="py-2.5 px-3 text-end font-extrabold border-e border-slate-200">
-                      {isAr ? 'الرصيد الافتتاحي' : 'Opening Balance'}
-                    </th>
-                    <th className="py-2.5 px-3 text-end font-extrabold border-e border-slate-200">
-                      {isAr ? 'إجمالي المبيعات / المدين' : 'Total Sales / Debit'}
-                    </th>
-                    <th className="py-2.5 px-3 text-end font-extrabold border-e border-slate-200">
-                      {isAr ? 'إجمالي المسدد / الدائن' : 'Total Paid / Credit'}
-                    </th>
-                    <th className="py-2.5 px-3 text-end font-extrabold">
-                      {isAr ? 'الرصيد النهائي المتبقي' : 'Final Remaining Balance'}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 bg-white">
-                  {statements.map((stmt) => {
-                    const currencyFullName = isAr ? stmt.currencyNameAr : stmt.currencyNameEn;
-                    const directionWord =
-                      stmt.finalBalanceMinor > 0
-                        ? s.common.forMe
-                        : stmt.finalBalanceMinor < 0
-                        ? s.common.onMe
-                        : s.common.settled;
-
-                    return (
-                      <tr key={stmt.currency}>
-                        <td className="py-2.5 px-3 font-extrabold text-slate-900 border-e border-slate-200 whitespace-nowrap">
-                          {currencyFullName} ({stmt.currency})
+                        <td
+                          colSpan={4}
+                          style={{ color: theme.primaryHex }}
+                          className="py-1.5 px-2 text-start border-e border-slate-200"
+                        >
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span>{isAr ? `إجمالي ${currencyFullName}:` : `${currencyFullName} Totals:`}</span>
+                            <span className="text-[10.5px] font-semibold text-slate-600">
+                              {amountMinorToArabicWords(Math.abs(stmt.finalBalanceMinor), stmt.currency)}{' '}
+                              ({directionWord})
+                            </span>
+                          </div>
                         </td>
-                        <td className="py-2.5 px-3 text-end font-num font-bold text-slate-700 border-e border-slate-200 whitespace-nowrap">
-                          {formatMinorAmountWithFullCurrency(
-                            stmt.openingBalanceMinor,
-                            stmt.currency,
-                            language
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-end font-num font-bold text-emerald-700 border-e border-slate-200 whitespace-nowrap">
+                        <td className="py-1.5 px-2 text-end font-num font-extrabold text-emerald-700 whitespace-nowrap border-e border-slate-200">
                           {formatMinorAmountWithFullCurrency(
                             stmt.totalDebitMinor,
                             stmt.currency,
                             language
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-end font-num font-bold text-red-600 border-e border-slate-200 whitespace-nowrap">
+                        <td className="py-1.5 px-2 text-end font-num font-extrabold text-red-600 whitespace-nowrap border-e border-slate-200">
                           {formatMinorAmountWithFullCurrency(
                             stmt.totalCreditMinor,
                             stmt.currency,
@@ -897,67 +786,189 @@ export const UnifiedAccountStatementDocument: React.FC<{
                         </td>
                         <td
                           style={{ color: theme.primaryHex }}
-                          className="py-2.5 px-3 text-end font-num font-extrabold whitespace-nowrap"
+                          className="py-1.5 px-2 text-end font-num font-extrabold whitespace-nowrap"
                         >
-                          {formatMinorAmountWithFullCurrency(
-                            Math.abs(stmt.finalBalanceMinor),
-                            stmt.currency,
-                            language
-                          )}{' '}
-                          <span className="text-[11px] font-bold">({directionWord})</span>
+                          <span>
+                            {formatMinorAmountWithFullCurrency(
+                              Math.abs(stmt.finalBalanceMinor),
+                              stmt.currency,
+                              language
+                            )}
+                          </span>{' '}
+                          <span
+                            style={{ backgroundColor: theme.primaryHex }}
+                            className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded text-white align-middle"
+                          >
+                            {directionWord}
+                          </span>
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                    </tfoot>
+                  </table>
+                </div>
+              </section>
+            );
+          })}
+        </div>
 
-          {/* Signatures: Accountant / Seal / Client */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-dashed border-slate-300 text-xs text-slate-600">
-            <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70">
-              <div className="font-bold text-slate-800 mb-7">
-                {isAr ? 'توقيع المحاسب:' : 'Accountant Signature:'}
+        {/* ============================================================
+            3. COMPACT UNIFIED FOOTER
+               - Independent Grand Summary (only when >1 currency to avoid repetition)
+               - Slim 3-column Signatures & Seal
+               - Single-line Statement Note
+           ============================================================ */}
+        <footer className="statement-avoid-break space-y-2.5 pt-2.5 border-t border-slate-300">
+          {statements.length > 1 && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <h3
+                  style={{ color: theme.primaryHex }}
+                  className="text-xs font-extrabold"
+                >
+                  {isAr
+                    ? 'ملخص الأرصدة النهائية (كل عملة مستقلة دون جمع أو تحويل)'
+                    : 'Final Balances Summary (Independent per Currency)'}
+                </h3>
+                <span className="text-[10.5px] font-semibold text-slate-500">
+                  {isAr ? `${statements.length} عملات` : `${statements.length} currencies`}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-300">
+                <table className="w-full text-[11px] border-collapse">
+                  <thead>
+                    <tr
+                      style={{
+                        backgroundColor: theme.softBgHex,
+                        color: theme.primaryHex,
+                      }}
+                      className="border-b border-slate-300"
+                    >
+                      <th className="py-1.5 px-2 text-start font-extrabold border-e border-slate-200 whitespace-nowrap">
+                        {isAr ? 'العملة' : 'Currency'}
+                      </th>
+                      <th className="py-1.5 px-2 text-end font-extrabold border-e border-slate-200 whitespace-nowrap">
+                        {isAr ? 'الافتتاحي' : 'Opening'}
+                      </th>
+                      <th className="py-1.5 px-2 text-end font-extrabold border-e border-slate-200 whitespace-nowrap">
+                        {isAr ? 'مدين' : 'Debit'}
+                      </th>
+                      <th className="py-1.5 px-2 text-end font-extrabold border-e border-slate-200 whitespace-nowrap">
+                        {isAr ? 'دائن' : 'Credit'}
+                      </th>
+                      <th className="py-1.5 px-2 text-end font-extrabold whitespace-nowrap">
+                        {isAr ? 'الرصيد المتبقي' : 'Final Balance'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 bg-white">
+                    {statements.map((stmt) => {
+                      const currencyFullName = isAr ? stmt.currencyNameAr : stmt.currencyNameEn;
+                      const directionWord =
+                        stmt.finalBalanceMinor > 0
+                          ? s.common.forMe
+                          : stmt.finalBalanceMinor < 0
+                          ? s.common.onMe
+                          : s.common.settled;
+
+                      return (
+                        <tr key={stmt.currency}>
+                          <td className="py-1.5 px-2 font-extrabold text-slate-900 border-e border-slate-200 whitespace-nowrap">
+                            {currencyFullName} ({stmt.currency})
+                          </td>
+                          <td className="py-1.5 px-2 text-end font-num font-semibold text-slate-700 border-e border-slate-200 whitespace-nowrap">
+                            {formatMinorAmountWithFullCurrency(
+                              stmt.openingBalanceMinor,
+                              stmt.currency,
+                              language
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2 text-end font-num font-bold text-emerald-700 border-e border-slate-200 whitespace-nowrap">
+                            {formatMinorAmountWithFullCurrency(
+                              stmt.totalDebitMinor,
+                              stmt.currency,
+                              language
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2 text-end font-num font-bold text-red-600 border-e border-slate-200 whitespace-nowrap">
+                            {formatMinorAmountWithFullCurrency(
+                              stmt.totalCreditMinor,
+                              stmt.currency,
+                              language
+                            )}
+                          </td>
+                          <td
+                            style={{ color: theme.primaryHex }}
+                            className="py-1.5 px-2 text-end font-num font-extrabold whitespace-nowrap"
+                          >
+                            {formatMinorAmountWithFullCurrency(
+                              Math.abs(stmt.finalBalanceMinor),
+                              stmt.currency,
+                              language
+                            )}{' '}
+                            <span className="text-[10.5px] font-bold">({directionWord})</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Compact 3-Column Signatures, Official Seal & Customer QR Code */}
+          <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-dashed border-slate-300 text-[11px] text-slate-600">
+            <div className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+              <div className="font-bold text-slate-800 mb-3">
+                {isAr ? 'توقيع المحاسب:' : 'Accountant:'}
               </div>
               <div className="border-b border-slate-400 border-dashed w-4/5" />
-              <div className="text-[11px] text-slate-400 mt-1.5">
-                {isAr ? 'الاسم والتوقيع' : 'Name & Signature'}
-              </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center text-center">
+            <div className="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-center gap-2.5 text-center">
+              {clientQrUrl && (
+                <div className="bg-white p-1 rounded-lg border border-[#C9A227]/70 shrink-0">
+                  <img
+                    src={clientQrUrl}
+                    alt={`QR ${primaryStmt.accountName}`}
+                    className="w-12 h-12 block"
+                  />
+                </div>
+              )}
               <div
                 style={{
                   borderColor: theme.borderHex,
                   color: theme.primaryHex,
                 }}
-                className="w-20 h-20 rounded-full border-2 border-dashed flex flex-col items-center justify-center text-[10px] font-extrabold leading-tight opacity-85"
+                className="px-2.5 py-1 rounded-xl border border-dashed text-[9.5px] font-extrabold leading-tight opacity-95"
               >
-                <span>{appName}</span>
-                <span>{isAr ? 'الختم الرسمي' : 'OFFICIAL SEAL'}</span>
+                <div>{appName}</div>
+                <div className="text-[9px] font-bold opacity-80">
+                  {isAr ? 'QR رقم العميل' : 'CLIENT QR'}
+                </div>
+                <div className="text-[8.5px] font-num opacity-75">
+                  {primaryStmt.accountId.slice(-6).toUpperCase()}
+                </div>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70">
-              <div className="font-bold text-slate-800 mb-7">
-                {isAr ? 'توقيع ومصادقة العميل:' : 'Client Signature:'}
+            <div className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+              <div className="font-bold text-slate-800 mb-3">
+                {isAr ? 'توقيع العميل:' : 'Client:'}
               </div>
               <div className="border-b border-slate-400 border-dashed w-4/5" />
-              <div className="text-[11px] text-slate-400 mt-1.5">
-                {isAr ? 'أقر بصحة الأرصدة الموضحة أعلاه' : 'I confirm the balances shown above'}
-              </div>
             </div>
           </div>
 
-          {/* Statement Note */}
-          <div className="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+          {/* Concise Single-Line Statement Note */}
+          <div className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[10.5px] text-slate-600 leading-snug">
             <strong className="text-slate-800">
-              {isAr ? 'ملاحظة الكشف: ' : 'Statement Note: '}
+              {isAr ? 'ملاحظة: ' : 'Note: '}
             </strong>
             {isAr
-              ? 'يُعد هذا الكشف وثيقة مالية موحّدة ومؤرخة بالتقويم الميلادي. جميع حسابات وأرصدة كل عملة مستقلة تماماً، ولا يتم تحويل أو جمع أي عملة على عملة أخرى. في حال وجود أي ملاحظات يرجى المراجعة خلال 7 أيام من تاريخ الطباعة.'
-              : 'This unified statement is dated in the Gregorian calendar. All balances and totals for each currency are completely independent without currency conversion or cross-currency summation. Please report any discrepancies within 7 days of the print date.'}
+              ? 'كشف موحّد بالتقويم الميلادي؛ أرصدة كل عملة مستقلة تماماً دون جمع أو تحويل، وللمراجعة خلال 7 أيام من تاريخ الطباعة.'
+              : 'Unified Gregorian statement; each currency balance is independent without conversion. Report discrepancies within 7 days.'}
           </div>
         </footer>
       </div>
@@ -967,8 +978,8 @@ export const UnifiedAccountStatementDocument: React.FC<{
 
 /**
  * StatementPdfExporter — Exports ONE unified Arabic RTL HTML/PDF Account Statement
- * containing one single header on page 1, independent per-currency sections in the middle,
- * and one single footer with independent grand totals & signatures on the last page.
+ * containing one compact header on page 1, independent per-currency sections in the middle,
+ * and one compact footer with independent grand totals & signatures on the last page.
  */
 export class StatementPdfExporter {
   public static buildStandaloneHtml(params: {
@@ -1019,22 +1030,21 @@ export class StatementPdfExporter {
             ? s.common.onMe
             : s.common.settled;
 
-        const openingRowHtml = `
+        const openingRowHtml =
+          stmt.openingBalanceMinor !== 0
+            ? `
           <tr class="opening-row">
             <td class="num">#0000</td>
             <td class="num">${esc(formattedFromDate)}</td>
-            <td><strong>${esc(isAr ? 'رصيد افتتاحي' : 'Opening Balance')}</strong></td>
-            <td>${esc(
-              isAr
-                ? `الرصيد الافتتاحي المرحّل بعملة ${currencyFullName}`
-                : `Opening balance brought forward in ${currencyFullName}`
-            )}</td>
+            <td><strong>${esc(isAr ? 'افتتاحي' : 'Opening')}</strong></td>
+            <td>${esc(isAr ? 'رصيد افتتاحي مرحّل' : 'Opening balance brought forward')}</td>
             <td class="num">—</td>
             <td class="num">—</td>
             <td class="num"><strong>${esc(
               formatMinorAmountWithFullCurrency(stmt.openingBalanceMinor, stmt.currency, language)
             )}</strong></td>
-          </tr>`;
+          </tr>`
+            : '';
 
         const rowsHtml = stmt.transactions
           .map(
@@ -1069,182 +1079,169 @@ export class StatementPdfExporter {
         )}</div>
             <div class="section-count">${esc(
               isAr
-                ? `عدد الحركات: ${stmt.transactions.length}`
-                : `Transactions: ${stmt.transactions.length}`
+                ? `الافتتاحي: ${formatMinorAmountWithFullCurrency(
+                    stmt.openingBalanceMinor,
+                    stmt.currency,
+                    language
+                  )} | الحركات: ${stmt.transactions.length}`
+                : `Opening: ${formatMinorAmountWithFullCurrency(
+                    stmt.openingBalanceMinor,
+                    stmt.currency,
+                    language
+                  )} | Entries: ${stmt.transactions.length}`
             )}</div>
           </div>
 
           <table>
             <thead>
               <tr>
-                <th>${esc(isAr ? 'رقم القيد' : 'Ref #')}</th>
-                <th>${esc(isAr ? 'التاريخ الميلادي' : 'Date')}</th>
-                <th>${esc(isAr ? 'نوع الحركة' : 'Type')}</th>
-                <th>${esc(isAr ? 'البيان والتفاصيل' : 'Statement / Details')}</th>
-                <th class="num">${esc(
-                  isAr ? `مدين / مبيعات (${currencyFullName})` : `Debit (${currencyFullName})`
-                )}</th>
-                <th class="num">${esc(
-                  isAr ? `دائن / مسدد (${currencyFullName})` : `Credit / Paid (${currencyFullName})`
-                )}</th>
-                <th class="num">${esc(
-                  isAr
-                    ? `الرصيد المتبقي (${currencyFullName})`
-                    : `Remaining Balance (${currencyFullName})`
-                )}</th>
+                <th>${esc(isAr ? 'القيد' : 'Ref')}</th>
+                <th>${esc(isAr ? 'التاريخ' : 'Date')}</th>
+                <th>${esc(isAr ? 'النوع' : 'Type')}</th>
+                <th>${esc(isAr ? 'البيان' : 'Details')}</th>
+                <th class="num">${esc(isAr ? 'مدين' : 'Debit')}</th>
+                <th class="num">${esc(isAr ? 'دائن' : 'Credit')}</th>
+                <th class="num">${esc(isAr ? 'الرصيد' : 'Balance')}</th>
               </tr>
             </thead>
             <tbody>
               ${openingRowHtml}
               ${
                 rowsHtml ||
-                `<tr><td colspan="7" style="text-align:center;color:#64748B;padding:14px;">${esc(
+                `<tr><td colspan="7" style="text-align:center;color:#64748B;padding:10px;">${esc(
                   isAr
                     ? `لا توجد حركات مسجلة بعملة ${currencyFullName} خلال الفترة المحددة`
                     : `No transactions in ${currencyFullName} during this period`
                 )}</td></tr>`
               }
             </tbody>
-          </table>
-
-          <div class="currency-summary avoid-break">
-            <div class="totals">
-              <div class="box">
-                <div class="box-label">${esc(isAr ? 'الرصيد الافتتاحي' : 'Opening Balance')}</div>
-                <div class="box-val">${esc(
-                  formatMinorAmountWithFullCurrency(
-                    stmt.openingBalanceMinor,
-                    stmt.currency,
-                    language
-                  )
-                )}</div>
-              </div>
-              <div class="box debit-box">
-                <div class="box-label">${esc(
-                  isAr ? 'إجمالي المبيعات / المدين' : 'Total Sales / Debit'
-                )}</div>
-                <div class="box-val debit">${esc(
+            <tfoot>
+              <tr class="totals-row">
+                <td colspan="4">
+                  <strong class="final">${esc(isAr ? `إجمالي ${currencyFullName}:` : `${currencyFullName} Totals:`)}</strong>
+                  <span style="color:#475569;margin-inline-start:8px;">${esc(
+                    amountMinorToArabicWords(Math.abs(stmt.finalBalanceMinor), stmt.currency)
+                  )} (${esc(directionWord)})</span>
+                </td>
+                <td class="num debit"><strong>${esc(
                   formatMinorAmountWithFullCurrency(stmt.totalDebitMinor, stmt.currency, language)
-                )}</div>
-              </div>
-              <div class="box credit-box">
-                <div class="box-label">${esc(
-                  isAr ? 'إجمالي المسدد / الدائن' : 'Total Paid / Credit'
-                )}</div>
-                <div class="box-val credit">${esc(
+                )}</strong></td>
+                <td class="num credit"><strong>${esc(
                   formatMinorAmountWithFullCurrency(stmt.totalCreditMinor, stmt.currency, language)
-                )}</div>
-              </div>
-              <div class="box final-box">
-                <div class="box-label">${esc(
-                  isAr ? 'الرصيد المتبقي لهذه العملة' : 'Remaining Balance'
-                )} (${esc(directionWord)})</div>
-                <div class="box-val final">${esc(
+                )}</strong></td>
+                <td class="num final"><strong>${esc(
                   formatMinorAmountWithFullCurrency(
                     Math.abs(stmt.finalBalanceMinor),
                     stmt.currency,
                     language
                   )
-                )}</div>
-              </div>
-            </div>
-            <div class="tafqeet-bar">
-              <span>${esc(
-                isAr
-                  ? `الرصيد المتبقي كتابةً (${currencyFullName}):`
-                  : `Remaining Balance in Words (${currencyFullName}):`
-              )}</span>
-              <strong>${esc(
-                amountMinorToArabicWords(Math.abs(stmt.finalBalanceMinor), stmt.currency)
-              )} (${esc(directionWord)})</strong>
-            </div>
-          </div>
+                )} (${esc(directionWord)})</strong></td>
+              </tr>
+            </tfoot>
+          </table>
         </section>`;
       })
       .join('');
 
-    const grandSummaryRowsHtml = statements
-      .map((stmt) => {
-        const currencyFullName = isAr ? stmt.currencyNameAr : stmt.currencyNameEn;
-        const directionWord =
-          stmt.finalBalanceMinor > 0
-            ? s.common.forMe
-            : stmt.finalBalanceMinor < 0
-            ? s.common.onMe
-            : s.common.settled;
-        return `
-          <tr>
-            <td><strong>${esc(currencyFullName)} (${stmt.currency})</strong></td>
-            <td class="num">${esc(
-              formatMinorAmountWithFullCurrency(stmt.openingBalanceMinor, stmt.currency, language)
-            )}</td>
-            <td class="num debit"><strong>${esc(
-              formatMinorAmountWithFullCurrency(stmt.totalDebitMinor, stmt.currency, language)
-            )}</strong></td>
-            <td class="num credit"><strong>${esc(
-              formatMinorAmountWithFullCurrency(stmt.totalCreditMinor, stmt.currency, language)
-            )}</strong></td>
-            <td class="num final"><strong>${esc(
-              formatMinorAmountWithFullCurrency(
-                Math.abs(stmt.finalBalanceMinor),
-                stmt.currency,
-                language
-              )
-            )} (${esc(directionWord)})</strong></td>
-          </tr>`;
-      })
-      .join('');
+    const grandSummaryHtml =
+      statements.length > 1
+        ? `
+        <div class="grand-title">${esc(
+          isAr
+            ? 'ملخص الأرصدة النهائية (كل عملة مستقلة دون جمع أو تحويل)'
+            : 'Final Balances Summary (Independent per Currency)'
+        )}</div>
+        <table class="grand-table">
+          <thead>
+            <tr>
+              <th>${esc(isAr ? 'العملة' : 'Currency')}</th>
+              <th class="num">${esc(isAr ? 'الافتتاحي' : 'Opening')}</th>
+              <th class="num">${esc(isAr ? 'مدين' : 'Debit')}</th>
+              <th class="num">${esc(isAr ? 'دائن' : 'Credit')}</th>
+              <th class="num">${esc(isAr ? 'الرصيد المتبقي' : 'Final Balance')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${statements
+              .map((stmt) => {
+                const currencyFullName = isAr ? stmt.currencyNameAr : stmt.currencyNameEn;
+                const directionWord =
+                  stmt.finalBalanceMinor > 0
+                    ? s.common.forMe
+                    : stmt.finalBalanceMinor < 0
+                    ? s.common.onMe
+                    : s.common.settled;
+                return `
+                  <tr>
+                    <td><strong>${esc(currencyFullName)} (${stmt.currency})</strong></td>
+                    <td class="num">${esc(
+                      formatMinorAmountWithFullCurrency(
+                        stmt.openingBalanceMinor,
+                        stmt.currency,
+                        language
+                      )
+                    )}</td>
+                    <td class="num debit"><strong>${esc(
+                      formatMinorAmountWithFullCurrency(stmt.totalDebitMinor, stmt.currency, language)
+                    )}</strong></td>
+                    <td class="num credit"><strong>${esc(
+                      formatMinorAmountWithFullCurrency(stmt.totalCreditMinor, stmt.currency, language)
+                    )}</strong></td>
+                    <td class="num final"><strong>${esc(
+                      formatMinorAmountWithFullCurrency(
+                        Math.abs(stmt.finalBalanceMinor),
+                        stmt.currency,
+                        language
+                      )
+                    )} (${esc(directionWord)})</strong></td>
+                  </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>`
+        : '';
 
     return `<!doctype html>
 <html lang="${language}" dir="${isAr ? 'rtl' : 'ltr'}">
 <head>
   <meta charset="utf-8" />
-  <title>${esc(
-    isAr ? `وَفّي - كشف حساب — ${primaryStmt.accountName}` : `وَفّي - كشف حساب — ${primaryStmt.accountName}`
-  )}</title>
+  <title>${esc(`وفّي - كشف حساب — ${primaryStmt.accountName}`)}</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm; }
-    body { font-family: 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif; color: #0F172A; margin: 16px; background: #F8FAFC; }
-    .unified-doc { background: #fff; border: 2px solid #C9A227; border-radius: 18px; overflow: hidden; }
-    .top-ribbon { height: 10px; background: linear-gradient(90deg, #0B3D2E 0%, #C9A227 100%); }
-    .sheet-body { padding: 24px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0B3D2E; padding-bottom: 14px; margin-bottom: 14px; gap: 16px; }
-    .brand-row { display: flex; align-items: center; gap: 12px; }
-    .brand { font-size: 20px; font-weight: 800; color: #0B3D2E; }
-    .slogan { font-size: 12px; font-weight: 700; color: #C9A227; margin-top: 2px; }
-    .stmt-title { font-size: 15px; font-weight: 800; color: #0F172A; margin-top: 6px; }
-    .ref-box { background: #F3F8F5; border: 1px solid #C9A227; border-radius: 12px; padding: 10px 14px; font-size: 12px; line-height: 1.7; min-width: 220px; }
-    .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 16px; margin-bottom: 22px; font-size: 12px; background: #F8FAFC; padding: 12px 14px; border-radius: 12px; border: 1px solid #E2E8F0; }
-    .meta-label { font-size: 10.5px; color: #64748B; margin-bottom: 3px; font-weight: 600; }
-    .meta-val { font-weight: 800; color: #0F172A; }
-    .currency-section { margin-bottom: 24px; page-break-before: auto; break-before: auto; }
-    .section-banner { display: flex; justify-content: space-between; align-items: center; background: #F3F8F5; border: 1px solid #C9A227; border-${isAr ? 'right' : 'left'}: 4px solid #0B3D2E; border-radius: 10px; padding: 9px 14px; margin-bottom: 10px; }
-    .section-title { font-size: 14px; font-weight: 800; color: #0B3D2E; display: flex; align-items: center; gap: 8px; }
-    .section-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: #0B3D2E; color: #fff; font-size: 11px; font-family: monospace; }
-    .section-count { font-size: 11px; color: #475569; font-weight: 700; }
-    table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 12px; border: 1px solid #CBD5E1; }
+    @page { size: A4 portrait; margin: 10mm; }
+    * { letter-spacing: 0 !important; }
+    body { font-family: 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif; color: #0F172A; margin: 12px; background: #F8FAFC; }
+    .unified-doc { background: #fff; border: 2px solid #C9A227; border-radius: 14px; overflow: hidden; }
+    .top-ribbon { height: 6px; background: linear-gradient(90deg, #0B3D2E 0%, #C9A227 100%); }
+    .sheet-body { padding: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0B3D2E; padding-bottom: 8px; margin-bottom: 8px; gap: 12px; }
+    .brand-row { display: flex; align-items: center; gap: 10px; }
+    .brand { font-size: 17px; font-weight: 800; color: #0B3D2E; }
+    .slogan { font-size: 11px; font-weight: 600; color: #475569; margin-top: 2px; }
+    .ref-box { background: #F3F8F5; border: 1px solid #C9A227; border-radius: 10px; padding: 6px 10px; font-size: 11px; line-height: 1.5; min-width: 190px; }
+    .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 12px; margin-bottom: 12px; font-size: 11px; background: #F8FAFC; padding: 8px 10px; border-radius: 10px; border: 1px solid #E2E8F0; }
+    .meta-label { font-size: 10px; color: #64748B; font-weight: 600; }
+    .meta-val { font-weight: 800; color: #0F172A; margin-top: 2px; }
+    .currency-section { margin-bottom: 12px; }
+    .section-banner { display: flex; justify-content: space-between; align-items: center; background: #F3F8F5; border: 1px solid #C9A227; border-${isAr ? 'right' : 'left'}: 4px solid #0B3D2E; border-radius: 8px; padding: 5px 10px; margin-bottom: 6px; }
+    .section-title { font-size: 12.5px; font-weight: 800; color: #0B3D2E; display: flex; align-items: center; gap: 6px; }
+    .section-badge { display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border-radius: 5px; background: #0B3D2E; color: #fff; font-size: 10.5px; font-family: monospace; }
+    .section-count { font-size: 10.5px; color: #475569; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 6px; border: 1px solid #CBD5E1; }
     thead { display: table-header-group; }
     tr { page-break-inside: avoid; break-inside: avoid; }
-    th { background: #0B3D2E; color: #fff; padding: 8px 10px; text-align: ${isAr ? 'right' : 'left'}; border: 1px solid rgba(255,255,255,0.2); font-weight: 700; }
-    td { padding: 8px 10px; border: 1px solid #E2E8F0; }
+    th { background: #0B3D2E; color: #fff; padding: 5px 8px; text-align: ${isAr ? 'right' : 'left'}; border: 1px solid rgba(255,255,255,0.2); font-weight: 700; white-space: nowrap; }
+    td { padding: 5px 8px; border: 1px solid #E2E8F0; }
     tr.opening-row { background: #F1F5F9; }
-    .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 10px; }
-    .box { border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px; background: #F8FAFC; }
-    .debit-box { background: #ECFDF5; border-color: #A7F3D0; }
-    .credit-box { background: #FEF2F2; border-color: #FECACA; }
-    .final-box { background: #F3F8F5; border: 2px solid #C9A227; }
-    .box-label { font-size: 10.5px; color: #475569; margin-bottom: 5px; font-weight: 700; }
-    .box-val { font-size: 13px; font-weight: 800; font-family: monospace; }
-    .tafqeet-bar { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 8px 12px; font-size: 11.5px; display: flex; justify-content: space-between; gap: 10px; }
-    .unified-footer { border-top: 2px solid #CBD5E1; padding-top: 18px; margin-top: 20px; }
-    .grand-title { font-size: 13.5px; font-weight: 800; color: #0B3D2E; margin-bottom: 10px; }
+    tr.totals-row { background: #F3F8F5; border-top: 2px solid #C9A227; }
+    .unified-footer { border-top: 1px solid #CBD5E1; padding-top: 10px; margin-top: 10px; }
+    .grand-title { font-size: 12px; font-weight: 800; color: #0B3D2E; margin-bottom: 6px; }
     .grand-table th { background: #F3F8F5; color: #0B3D2E; border: 1px solid #CBD5E1; }
-    .signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; border-top: 1px dashed #CBD5E1; padding-top: 14px; margin-top: 14px; font-size: 12px; }
-    .sig-card { border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px; background: #F8FAFC; }
-    .sig-title { font-weight: 700; margin-bottom: 24px; color: #1E293B; }
+    .signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-top: 1px dashed #CBD5E1; padding-top: 8px; margin-top: 8px; font-size: 11px; }
+    .sig-card { border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 10px; background: #F8FAFC; }
+    .sig-title { font-weight: 700; margin-bottom: 14px; color: #1E293B; }
     .sig-line { border-bottom: 1px dashed #94A3B8; width: 80%; }
-    .note-box { margin-top: 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 14px; font-size: 11px; color: #475569; line-height: 1.65; }
-    .num { font-family: monospace; direction: ltr; text-align: ${isAr ? 'left' : 'right'}; }
+    .note-box { margin-top: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 6px 10px; font-size: 10.5px; color: #475569; line-height: 1.45; }
+    .num { font-family: monospace; direction: ltr; text-align: ${isAr ? 'left' : 'right'}; white-space: nowrap; }
     .debit { color: #047857; }
     .credit { color: #DC2626; }
     .final { color: #0B3D2E; }
@@ -1260,109 +1257,77 @@ export class StatementPdfExporter {
   <div class="unified-doc">
     <div class="top-ribbon"></div>
     <div class="sheet-body">
-      <!-- 1. SINGLE UNIFIED HEADER (First Page Only) -->
       <header>
         <div class="header">
           <div class="brand-row">
-            <svg width="44" height="44" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <svg width="36" height="36" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="1.5" y="1.5" width="37" height="37" rx="11" fill="#0B3D2E" stroke="#C9A227" stroke-width="2.2"/>
               <path d="M8.5 13.5L13 27.5L18.5 17.5L23.5 27.5L32 11.5" stroke="#C9A227" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
               <path d="M22.5 21.5L26 25L33.5 11" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               <circle cx="32.5" cy="10.5" r="1.8" fill="#C9A227"/>
             </svg>
             <div>
-              <div class="brand">وَفّي - كشف حساب</div>
-              <div class="slogan">${esc(s.appName)} — ${esc(s.appSubtitle)}${
-      businessName ? ` · ${esc(businessName)}` : ''
-    }</div>
-              <div class="stmt-title">${esc(
-                isAr
-                  ? `العميل: ${primaryStmt.accountName}`
-                  : `Client: ${primaryStmt.accountName}`
-              )}</div>
+              <div class="brand">${esc(isAr ? 'وفّي - كشف حساب' : 'Waffi - Account Statement')}</div>
+              <div class="slogan">${esc(s.appName)}${businessName ? ` — ${esc(businessName)}` : ''}</div>
             </div>
           </div>
           <div class="ref-box">
-            <div><span>${esc(isAr ? 'رقم الكشف:' : 'Statement No:')}</span> <strong>${esc(
-      unifiedSerial
-    )}</strong></div>
-            <div><span>${esc(
-              isAr ? 'تاريخ الطباعة (ميلادي):' : 'Print Date:'
-            )}</span> <strong>${esc(
+            <div><span>${esc(isAr ? 'رقم الكشف:' : 'No:')}</span> <strong>${esc(unifiedSerial)}</strong></div>
+            <div><span>${esc(isAr ? 'تاريخ الطباعة:' : 'Printed:')}</span> <strong>${esc(
       formatDateTimeDisplay(primaryStmt.generatedAtIso, language)
-    )}</strong></div>
-            <div><span>${esc(isAr ? 'عملة العرض:' : 'Display Currency:')}</span> <strong>${esc(
-      displayCurrencyLabel
     )}</strong></div>
           </div>
         </div>
 
         <div class="meta">
           <div>
-            <div class="meta-label">${esc(isAr ? 'اسم العميل' : 'Client Name')}</div>
+            <div class="meta-label">${esc(isAr ? 'اسم العميل' : 'Client')}</div>
             <div class="meta-val">${esc(primaryStmt.accountName)}</div>
           </div>
           <div>
-            <div class="meta-label">${esc(isAr ? 'رقم الهاتف' : 'Phone')}</div>
-            <div class="meta-val">${esc(primaryStmt.accountPhone || (isAr ? 'غير مسجل' : '—'))}</div>
+            <div class="meta-label">${esc(isAr ? 'الهاتف' : 'Phone')}</div>
+            <div class="meta-val" dir="ltr" style="display:inline-block;">${esc(
+              primaryStmt.accountPhone || (isAr ? 'غير مسجل' : '—')
+            )}</div>
           </div>
           <div>
-            <div class="meta-label">${esc(isAr ? 'الفترة (من — إلى)' : 'Period')}</div>
+            <div class="meta-label">${esc(isAr ? 'الفترة' : 'Period')}</div>
             <div class="meta-val">${esc(formattedFromDate)} ← ${esc(formattedToDate)}</div>
           </div>
           <div>
-            <div class="meta-label">${esc(isAr ? 'عملة العرض' : 'Display Currency')}</div>
+            <div class="meta-label">${esc(isAr ? 'العملة' : 'Currency')}</div>
             <div class="meta-val" style="color:#0B3D2E;">${esc(displayCurrencyLabel)}</div>
           </div>
         </div>
       </header>
 
-      <!-- 2. PER-CURRENCY SECTIONS (Middle: Title + Table + Summary ONLY) -->
       ${currencySectionsHtml}
 
-      <!-- 3. SINGLE UNIFIED FOOTER (Last Page Only) -->
       <footer class="unified-footer avoid-break">
-        <div class="grand-title">${esc(
-          isAr
-            ? 'الإجمالي العام لكل عملة بشكل مستقل (دون جمع أو تحويل بين العملات)'
-            : 'Grand Summary by Currency (Strictly Independent — No Currency Mixing)'
-        )}</div>
-        <table class="grand-table">
-          <thead>
-            <tr>
-              <th>${esc(isAr ? 'العملة' : 'Currency')}</th>
-              <th class="num">${esc(isAr ? 'الرصيد الافتتاحي' : 'Opening Balance')}</th>
-              <th class="num">${esc(isAr ? 'إجمالي المبيعات / المدين' : 'Total Sales / Debit')}</th>
-              <th class="num">${esc(isAr ? 'إجمالي المسدد / الدائن' : 'Total Paid / Credit')}</th>
-              <th class="num">${esc(isAr ? 'الرصيد النهائي المتبقي' : 'Final Remaining Balance')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${grandSummaryRowsHtml}
-          </tbody>
-        </table>
+        ${grandSummaryHtml}
 
         <div class="signatures">
           <div class="sig-card">
-            <div class="sig-title">${esc(isAr ? 'توقيع المحاسب:' : 'Accountant Signature:')}</div>
+            <div class="sig-title">${esc(isAr ? 'توقيع المحاسب:' : 'Accountant:')}</div>
             <div class="sig-line"></div>
           </div>
-          <div class="sig-card" style="text-align:center;">
-            <div class="sig-title">${esc(isAr ? 'الختم الرسمي' : 'Official Seal')}</div>
-            <div style="font-size:11px;color:#64748B;">${esc(appName)}</div>
+          <div class="sig-card" style="text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;">
+            <div style="border:2px dashed #C9A227;border-radius:999px;padding:4px 14px;color:#0B3D2E;font-weight:800;font-size:10.5px;">
+              ${esc(appName)} · ${esc(isAr ? 'الختم الرسمي' : 'OFFICIAL SEAL')}
+            </div>
           </div>
           <div class="sig-card">
-            <div class="sig-title">${esc(isAr ? 'توقيع العميل:' : 'Client Signature:')}</div>
+            <div class="sig-title">${esc(isAr ? 'توقيع العميل:' : 'Client:')}</div>
             <div class="sig-line"></div>
           </div>
         </div>
 
         <div class="note-box">
-          <strong>${esc(isAr ? 'ملاحظة الكشف: ' : 'Statement Note: ')}</strong>
+          <strong>${esc(isAr ? 'ملاحظة: ' : 'Note: ')}</strong>
           ${esc(
             isAr
-              ? 'يُعد هذا الكشف وثيقة مالية موحّدة ومؤرخة بالتقويم الميلادي. جميع حسابات وأرصدة كل عملة مستقلة تماماً، ولا يتم تحويل أو جمع أي عملة على عملة أخرى. في حال وجود أي ملاحظات يرجى المراجعة خلال 7 أيام من تاريخ الطباعة.'
-              : 'This unified statement is dated in the Gregorian calendar. All balances and totals for each currency are completely independent without currency conversion or cross-currency summation.'
+              ? 'كشف موحّد بالتقويم الميلادي؛ أرصدة كل عملة مستقلة تماماً دون جمع أو تحويل، وللمراجعة خلال 7 أيام من تاريخ الطباعة.'
+              : 'Unified Gregorian statement; each currency balance is independent without conversion. Report discrepancies within 7 days.'
           )}
         </div>
       </footer>
@@ -1382,11 +1347,8 @@ export class StatementPdfExporter {
   }): Promise<void> {
     if (!params.element || params.statements.length === 0) return;
     const first = params.statements[0];
-    const today = getTodayIsoDate();
-    const fileName = `waffi-statement-${first.accountName}-${
-      params.statements.length === 1 ? first.currency : 'multi-currency'
-    }-${today}.pdf`;
-    await exportElementToPdf(params.element, fileName, { widthPx: 880 });
+    const fileName = buildArabicStatementFileName(first.accountName, '.pdf');
+    await exportElementToPdf(params.element, fileName, { widthPx: 1040 });
   }
 
   public static async downloadStatementImage(params: {
@@ -1395,11 +1357,8 @@ export class StatementPdfExporter {
   }): Promise<void> {
     if (!params.element || params.statements.length === 0) return;
     const first = params.statements[0];
-    const today = getTodayIsoDate();
-    const fileName = `waffi-statement-${first.accountName}-${
-      params.statements.length === 1 ? first.currency : 'multi-currency'
-    }-${today}.png`;
-    await exportElementToPng(params.element, fileName, { widthPx: 880 });
+    const fileName = buildArabicStatementFileName(first.accountName, '.png');
+    await exportElementToPng(params.element, fileName, { widthPx: 1040 });
   }
 
   public static downloadStatementExcel(params: {
@@ -1558,7 +1517,8 @@ export const AccountStatementModal: React.FC<{
   const [toDate, setToDate] = useState(initialToDate);
   const [selectedCurrency, setSelectedCurrency] = useState<'ALL' | Currency>('ALL');
   const [copied, setCopied] = useState(false);
-  const [exportingType, setExportingType] = useState<null | 'pdf' | 'png' | 'xlsx'>(null);
+  const [exportingType, setExportingType] = useState<null | 'pdf' | 'png' | 'xlsx' | 'share'>(null);
+  const [sharePreviewPayload, setSharePreviewPayload] = useState<ShareDocumentPayload | null>(null);
   const statementDocRef = useRef<HTMLDivElement | null>(null);
   const [zoomPercent, setZoomPercent] = useState<number>(() => {
     if (typeof window === 'undefined') return 90;
@@ -1670,15 +1630,28 @@ export const AccountStatementModal: React.FC<{
   };
 
   const handleShare = async () => {
-    const res = await StatementPdfExporter.shareStatements({
-      statements,
-      appName: s.appName,
-      businessName,
-      language,
-    });
-    if (res === 'copied') {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+    if (statements.length === 0 || exportingType) return;
+    setExportingType('share');
+    try {
+      const primary = statements[0];
+      const generated = statementDocRef.current
+        ? await generateElementPdfAndPngBlobs(statementDocRef.current, { widthPx: 1040, scale: 2 })
+        : await generateStatementPdfFromData({ statements, businessName, language });
+
+      setSharePreviewPayload({
+        kind: 'statement',
+        title: `مشاركة كشف حساب — ${primary.accountName}`,
+        primaryFileType: 'pdf',
+        pdfBlob: generated.pdfBlob,
+        pdfFileName: buildArabicStatementFileName(primary.accountName, '.pdf'),
+        pngBlob: generated.pngBlob,
+        pngFileName: buildArabicStatementFileName(primary.accountName, '.png'),
+        previewImageUrl: generated.previewDataUrl,
+        shareMessageText: buildStatementShareCaption(statements),
+        customerPhone: primary.accountPhone,
+      });
+    } finally {
+      setExportingType(null);
     }
   };
 
@@ -1896,6 +1869,11 @@ export const AccountStatementModal: React.FC<{
           </p>
         )}
       </div>
+
+      <DocumentSharePreviewModal
+        payload={sharePreviewPayload}
+        onClose={() => setSharePreviewPayload(null)}
+      />
     </AppModal>
   );
 };

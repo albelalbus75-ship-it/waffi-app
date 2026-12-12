@@ -176,9 +176,44 @@ export interface LedgerTransactionEntity {
   cashAccountId?: string;
   /** Destination CashAccount strictly for same-currency TRANSFER */
   toCashAccountId?: string;
+  /** Optional link from a PAYMENT transaction back to its original DEBT transaction */
+  linkedDebtTransactionId?: string;
+  /** Optional payment method (cash / bank transfer) */
+  paymentMethod?: 'CASH' | 'TRANSFER';
   deletedAt?: string; // Soft-delete timestamp
   createdAt: string;
   updatedAt: string;
+}
+
+export interface VoucherEntity {
+  id: string;
+  voucherNumber: string; // e.g., WF-1001
+  sequenceNumber: number;
+  voucherType: 'RECEIPT' | 'DISBURSEMENT'; // قبض / صرف
+  transactionId: string;
+  linkedDebtTransactionId?: string;
+  accountId?: string;
+  accountName: string;
+  amountMinor: number;
+  currency: Currency;
+  date: string; // ISO datetime
+  paymentMethod: 'CASH' | 'TRANSFER'; // نقد / تحويل
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DebtPaymentLinkEntity {
+  id: string;
+  paymentTransactionId: string;
+  debtTransactionId: string;
+  debtSequenceNumber: number;
+  accountId: string;
+  amountMinor: number;
+  currency: Currency;
+  date: string;
+  paymentMethod: 'CASH' | 'TRANSFER';
+  createdAt: string;
 }
 
 export interface AttachmentEntity {
@@ -252,6 +287,8 @@ export interface DatabaseSnapshot {
   payment_promises: PaymentPromiseEntity[];
   reminders: ReminderEntity[];
   debt_receipts: DebtReceipt[];
+  vouchers: VoucherEntity[];
+  debt_payments: DebtPaymentLinkEntity[];
   app_settings: AppSettingsEntity;
 }
 

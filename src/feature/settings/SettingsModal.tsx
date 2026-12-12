@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Bot,
   CheckCircle2,
   Database,
   Fingerprint,
@@ -10,6 +11,7 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
+import { fetchAssistantStatus } from '../../core/assistant/waffiAssistantService';
 import { Currency, Language, ThemeMode } from '../../domain/model/types';
 import {
   ALL_CURRENCIES,
@@ -35,6 +37,18 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
   const [pinError, setPinError] = useState('');
   const [bioLoading, setBioLoading] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [assistantConfigured, setAssistantConfigured] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void fetchAssistantStatus().then((res) => {
+      if (active) setAssistantConfigured(res.configured);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   const handleSaveBusinessName = () => {
     settingsRepo.updateSettings({ businessName: businessName.trim() });
@@ -373,6 +387,50 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
             </AppButton>
           </div>
           {pinError && <p className="text-xs text-red-600 dark:text-red-400">{pinError}</p>}
+        </div>
+
+        {/* مساعد وفّي الذكي — Server-Side Gemini Status */}
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0B3D2E] text-[#C9A227] border border-[#C9A227]/60 flex items-center justify-center shrink-0">
+              <Bot className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                {isAr ? 'مساعد وفّي الذكي (Gemini)' : 'Waffi Smart Assistant (Gemini)'}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                {assistantConfigured === null
+                  ? isAr
+                    ? 'جارٍ التحقق من حالة الربط...'
+                    : 'Checking assistant status...'
+                  : assistantConfigured
+                  ? isAr
+                    ? 'المساعد مفعّل وجاهز للإجابة عن ديونك وحساباتك عبر الخادم الآمن.'
+                    : 'Assistant is active and connected securely via the server.'
+                  : isAr
+                  ? 'المساعد غير مفعل، أضف متغير GEMINI_API_KEY في ملف .env أو إعدادات الخادم.'
+                  : 'Assistant inactive. Configure GEMINI_API_KEY in server environment.'}
+              </p>
+            </div>
+          </div>
+          {assistantConfigured !== null && (
+            <span
+              className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                assistantConfigured
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+              }`}
+            >
+              {assistantConfigured
+                ? isAr
+                  ? 'مفعّل'
+                  : 'Active'
+                : isAr
+                ? 'غير مفعل'
+                : 'Inactive'}
+            </span>
+          )}
         </div>
 
         {/* حول التطبيق — About App Section */}

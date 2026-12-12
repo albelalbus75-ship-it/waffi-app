@@ -250,6 +250,23 @@
   background: rgba(148, 163, 184, 0.55);
 }
 
+/* Voice listening wave animation for Waffi Assistant */
+@keyframes waffi-voice-bar {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.waffi-voice-bar {
+  animation: waffi-voice-bar 0.85s ease-in-out infinite;
+  transform-origin: center;
+}
+
 /* Print stylesheet specifically for Arabic RTL PDF Account Statements and Debt Receipts */
 @media print {
   @page {

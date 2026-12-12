@@ -33,6 +33,8 @@ export function createEmptySnapshot(): DatabaseSnapshot {
     payment_promises: [],
     reminders: [],
     debt_receipts: [],
+    vouchers: [],
+    debt_payments: [],
     app_settings: createDefaultSettings(),
   };
 }
@@ -73,6 +75,8 @@ export class LocalLedgerDatabase {
         payment_promises: Array.isArray(parsed.payment_promises) ? parsed.payment_promises : [],
         reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
         debt_receipts: Array.isArray(parsed.debt_receipts) ? parsed.debt_receipts : [],
+        vouchers: Array.isArray(parsed.vouchers) ? parsed.vouchers : [],
+        debt_payments: Array.isArray(parsed.debt_payments) ? parsed.debt_payments : [],
         app_settings: parsed.app_settings
           ? { ...createDefaultSettings(), ...parsed.app_settings }
           : createDefaultSettings(),

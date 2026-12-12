@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bell,
+  Bot,
   CalendarCheck2,
   CheckCircle2,
   Cloud,
@@ -17,11 +18,13 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Share2,
   Users,
   Wallet,
   X,
   AlertCircle,
 } from 'lucide-react';
+import { shareWaffiApp } from './core/share/shareApp';
 import { AppDestination, Language } from './domain/model/types';
 import { getStrings } from './core/i18n/strings';
 import { AppButton, AppModal, BrandLogo, WaffiLogoMark } from './core/designsystem/components';
@@ -48,6 +51,7 @@ import { SettingsModal } from './feature/settings/SettingsModal';
 import { BackupScreen } from './feature/backup/BackupScreen';
 import { RemindersModal } from './feature/reminders/RemindersModal';
 import { GlobalSearchModal } from './feature/search/GlobalSearchModal';
+import { WaffiAssistantWidget } from './feature/assistant/WaffiAssistantWidget';
 
 const AboutAppModal: React.FC<{
   open: boolean;
@@ -119,12 +123,21 @@ const WaffiShell: React.FC = () => {
     openTransactionModal,
     closeTransactionModal,
     toasts,
+    showToast,
     dismissToast,
     isLocked,
   } = useLedger();
 
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [assistantOpenRequest, setAssistantOpenRequest] = useState(false);
+
+  const handleShareApp = async () => {
+    const result = await shareWaffiApp();
+    if (result === 'copied') {
+      showToast('تم نسخ رابط التحميل', 'success');
+    }
+  };
 
   const settings = snapshot.app_settings;
   const lang = settings.language;
@@ -345,6 +358,18 @@ const WaffiShell: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setSideMenuOpen(false);
+                      setAssistantOpenRequest(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Bot className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />
+                    <span>{isAr ? 'مساعد وفّي الذكي' : 'Waffi AI Assistant'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSideMenuOpen(false);
                       setActiveTab('developer');
                     }}
                     className={`w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition-colors cursor-pointer ${
@@ -361,6 +386,18 @@ const WaffiShell: React.FC = () => {
                       }`}
                     />
                     <span>{isAr ? 'الدعم الفني / المطور' : 'Developer & Support'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSideMenuOpen(false);
+                      void handleShareApp();
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />
+                    <span>{isAr ? 'مشاركة التطبيق' : 'Share App'}</span>
                   </button>
 
                   <button
@@ -729,6 +766,12 @@ const WaffiShell: React.FC = () => {
       <ContactSupportModal
         isOpen={supportModalOpen}
         onClose={() => setSupportModalOpen(false)}
+      />
+      <WaffiAssistantWidget
+        showFloatingTriggers={activeTab === 'home'}
+        onOpenSupport={() => setSupportModalOpen(true)}
+        externalOpen={assistantOpenRequest}
+        onExternalOpenHandled={() => setAssistantOpenRequest(false)}
       />
 
       {/* One-shot Toast Notifications */}
