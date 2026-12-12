@@ -56,6 +56,7 @@ export const TransactionsScreen: React.FC = () => {
   const [selectedType, setSelectedType] = useState<'ALL' | TransactionType>('ALL');
   const [selectedCurrency, setSelectedCurrency] = useState<'ALL' | Currency>('ALL');
   const [selectedDate, setSelectedDate] = useState('');
+  const [selectedSubSection, setSelectedSubSection] = useState<string>('ALL');
   const [selectedVoucher, setSelectedVoucher] = useState<LedgerTransactionEntity | null>(null);
   const [pendingDeleteTx, setPendingDeleteTx] = useState<LedgerTransactionEntity | null>(null);
 
@@ -81,6 +82,23 @@ export const TransactionsScreen: React.FC = () => {
         if (selectedType !== 'ALL' && tx.type !== selectedType) return false;
         if (selectedCurrency !== 'ALL' && tx.currency !== selectedCurrency) return false;
         if (selectedDate && tx.occurredAt.slice(0, 10) !== selectedDate) return false;
+        if (selectedSubSection !== 'ALL') {
+          if (selectedSubSection === 'DEBT_FOR_ME') {
+            if (!(tx.type === TransactionType.DEBT && tx.direction === TransactionDirection.FOR_ME)) return false;
+          } else if (selectedSubSection === 'DEBT_ON_ME') {
+            if (!(tx.type === TransactionType.DEBT && tx.direction === TransactionDirection.ON_ME)) return false;
+          } else if (selectedSubSection === 'PAYMENT_IN') {
+            if (!(tx.type === TransactionType.PAYMENT && tx.direction === TransactionDirection.IN)) return false;
+          } else if (selectedSubSection === 'PAYMENT_OUT') {
+            if (!(tx.type === TransactionType.PAYMENT && tx.direction === TransactionDirection.OUT)) return false;
+          } else if (selectedSubSection === 'INCOME') {
+            if (tx.type !== TransactionType.INCOME) return false;
+          } else if (selectedSubSection === 'EXPENSE') {
+            if (tx.type !== TransactionType.EXPENSE) return false;
+          } else if (selectedSubSection === 'TRANSFER_OPENING') {
+            if (tx.type !== TransactionType.TRANSFER && tx.type !== TransactionType.OPENING_BALANCE) return false;
+          }
+        }
         if (q) {
           const accName = tx.accountId ? accountMap.get(tx.accountId)?.name ?? '' : '';
           const note = tx.note ?? '';
@@ -99,6 +117,7 @@ export const TransactionsScreen: React.FC = () => {
     selectedType,
     selectedCurrency,
     selectedDate,
+    selectedSubSection,
     query,
     accountMap,
   ]);
@@ -180,6 +199,36 @@ export const TransactionsScreen: React.FC = () => {
           </select>
         </div>
       </AppCard>
+
+      {/* Sub-Sections Filter Pill Bar (أقسام فرعية) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        {[
+          { id: 'ALL', labelAr: 'جميع الأقسام', labelEn: 'All Sections' },
+          { id: 'DEBT_FOR_ME', labelAr: 'ديون لي (له)', labelEn: 'Debt For Me' },
+          { id: 'DEBT_ON_ME', labelAr: 'ديون علي (عليه)', labelEn: 'Debt On Me' },
+          { id: 'PAYMENT_IN', labelAr: 'سندات قبض', labelEn: 'Receipts In' },
+          { id: 'PAYMENT_OUT', labelAr: 'سندات دفع', labelEn: 'Payments Out' },
+          { id: 'INCOME', labelAr: 'الإيرادات', labelEn: 'Incomes' },
+          { id: 'EXPENSE', labelAr: 'المصروفات', labelEn: 'Expenses' },
+          { id: 'TRANSFER_OPENING', labelAr: 'التحويلات والأرصدة', labelEn: 'Transfers & Opening' },
+        ].map((sub) => {
+          const active = selectedSubSection === sub.id;
+          return (
+            <button
+              key={sub.id}
+              type="button"
+              onClick={() => setSelectedSubSection(sub.id)}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap transition-all cursor-pointer ${
+                active
+                  ? 'bg-[#0B3D2E] text-white shadow-sm border border-[#C9A227]'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              {isAr ? sub.labelAr : sub.labelEn}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Transactions List — Structured Two-Row Lined Cards */}
       {filteredTransactions.length === 0 ? (

@@ -15,6 +15,7 @@ import { getStrings } from '../../core/i18n/strings';
 import { AppButton, AppModal } from '../../core/designsystem/components';
 import { useLedger } from '../../state/LedgerContext';
 import { Check } from 'lucide-react';
+import { ArabPhoneInput } from '../../core/designsystem/ArabPhoneInput';
 
 export const AccountFormModal: React.FC<{
   open: boolean;
@@ -320,15 +321,7 @@ export const AccountFormModal: React.FC<{
           >
             {isAr ? 'رقم الهاتف (اختياري)' : 'Phone Number (Optional)'}
           </label>
-          <input
-            id="acc-phone"
-            type="tel"
-            dir="ltr"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+966 50 123 4567"
-            className="w-full min-h-[44px] px-3.5 py-2 text-sm font-num bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 text-end"
-          />
+          <ArabPhoneInput value={phone} onChange={setPhone} />
         </div>
 
         {/* Optional Opening Balance (Create mode only) */}

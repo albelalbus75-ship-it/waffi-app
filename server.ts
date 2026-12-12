@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import { convertSpokenArabicNumbersToDigits } from './src/core/assistant/arabicSpeechHelper.ts';
@@ -1017,6 +1018,252 @@ async function startServer() {
         error: 'تعذر الاتصال بمساعد وفّي حالياً، تأكد من الاتصال بالإنترنت وحاول مرة أخرى.',
       });
     }
+  });
+
+  // --- Nabd Refer & Earn API Endpoints ---
+  const REF_DB_PATH = path.resolve(__dirname, 'referral_db.json');
+
+  interface RefDb {
+    users: Record<string, any>;
+    referralCodes: Record<string, any>;
+    referrals: Record<string, any>;
+    rewards: Record<string, any>;
+  }
+
+  function loadRefDb(): RefDb {
+    try {
+      if (fs.existsSync(REF_DB_PATH)) {
+        return JSON.parse(fs.readFileSync(REF_DB_PATH, 'utf-8'));
+      }
+    } catch {}
+    return { users: {}, referralCodes: {}, referrals: {}, rewards: {} };
+  }
+
+  function saveRefDb(db: RefDb) {
+    try {
+      fs.writeFileSync(REF_DB_PATH, JSON.stringify(db, null, 2), 'utf-8');
+    } catch {}
+  }
+
+  app.get('/api/me/referral', (req, res) => {
+    const userId = (req.query.userId as string) || 'default_merchant';
+    const phone = (req.query.phone as string) || '';
+    const name = (req.query.name as string) || 'تجربة تاجر';
+
+    const db = loadRefDb();
+
+    if (!db.users[userId]) {
+      const randomCode = 'NABD-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+      db.users[userId] = {
+        userId,
+        phone,
+        name,
+        referredByCode: null,
+        signupAt: new Date().toISOString(),
+        isVerified: true,
+        status: 'active',
+      };
+      db.referralCodes[randomCode] = {
+        code: randomCode,
+        ownerId: userId,
+        createdAt: new Date().toISOString(),
+        isActive: true,
+      };
+      saveRefDb(db);
+    }
+
+    let userCode = Object.values(db.referralCodes).find((c: any) => c.ownerId === userId)?.code;
+    if (!userCode) {
+      userCode = 'NABD-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+      db.referralCodes[userCode] = {
+        code: userCode,
+        ownerId: userId,
+        createdAt: new Date().toISOString(),
+        isActive: true,
+      };
+      saveRefDb(db);
+    }
+
+    const userReferrals = Object.values(db.referrals).filter((r: any) => r.inviterId === userId);
+    const userRewards = Object.values(db.rewards).filter((w: any) => w.userId === userId);
+
+    const successfulInvites = userReferrals.filter(
+      (r: any) => r.status === 'subscribed' || r.status === 'qualified' || r.status === 'rewarded'
+    ).length;
+    const earnedDays = userRewards
+      .filter((w: any) => w.status === 'earned' || w.status === 'applied')
+      .reduce((acc: number, w: any) => acc + (w.valueDays || 30), 0);
+    const earnedMonths = Math.floor(earnedDays / 30);
+
+    res.json({
+      code: userCode,
+      inviteLink: `https://nadb.app/r/${userCode}`,
+      stats: {
+        totalInvites: userReferrals.length,
+        successfulInvites,
+        earnedMonths,
+        earnedDays,
+        maxMonthsPerYear: 12,
+      },
+      referrals: userReferrals,
+      rewards: userRewards,
+    });
+  });
+
+  app.post('/api/referral/validate', (req, res) => {
+    const { code, userId, phone } = req.body;
+    if (!code) {
+      return res.status(400).json({ valid: false, error: 'رمز الإحالة مطلوب' });
+    }
+
+    const db = loadRefDb();
+    const codeObj = db.referralCodes[code.trim().toUpperCase()];
+    if (!codeObj || !codeObj.isActive) {
+      return res.status(404).json({ valid: false, error: 'رمز الإحالة غير صحيح أو غير مفعّل' });
+    }
+
+    const inviter = db.users[codeObj.ownerId];
+    if (inviter && phone && inviter.phone && inviter.phone === phone) {
+      return res.status(400).json({
+        valid: false,
+        error: 'لا يمكنك استخدام رمز الإحالة الخاص بك (إحالة ذاتية غير مسموحة)',
+      });
+    }
+
+    if (userId && codeObj.ownerId === userId) {
+      return res.status(400).json({ valid: false, error: 'لا يمكنك استخدام رمز الإحالة الخاص بك' });
+    }
+
+    res.json({
+      valid: true,
+      discountPercent: 10,
+      inviterName: inviter?.name || 'التاجر الداعي',
+      code: codeObj.code,
+    });
+  });
+
+  app.post('/api/webhook/payment', (req, res) => {
+    const { inviteeId, codeUsed, planType } = req.body;
+    if (!inviteeId || !codeUsed) {
+      return res.status(400).json({ success: false, error: 'Missing inviteeId or codeUsed' });
+    }
+
+    const db = loadRefDb();
+    const codeObj = db.referralCodes[codeUsed.trim().toUpperCase()];
+    if (!codeObj) {
+      return res.status(404).json({ success: false, error: 'Invalid referral code' });
+    }
+
+    const inviterId = codeObj.ownerId;
+    if (inviterId === inviteeId) {
+      return res.status(400).json({ success: false, error: 'Self referral not allowed' });
+    }
+
+    const existing = Object.values(db.referrals).find((r: any) => r.inviteeId === inviteeId);
+    if (existing) {
+      return res.json({ success: true, message: 'Referral already recorded for this invitee' });
+    }
+
+    const referralId = 'ref_' + Date.now() + Math.random().toString(36).substring(2, 6);
+    const now = Date.now();
+    db.referrals[referralId] = {
+      referralId,
+      inviterId,
+      inviteeId,
+      codeUsed: codeObj.code,
+      status: 'subscribed',
+      inviteePaidAt: new Date(now).toISOString(),
+      qualifyAt: now + 7 * 24 * 60 * 60 * 1000,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    };
+
+    saveRefDb(db);
+    res.json({
+      success: true,
+      referralId,
+      status: 'subscribed',
+      message: 'Payment recorded, 7-day qualification period started.',
+    });
+  });
+
+  app.post('/api/webhook/refund', (req, res) => {
+    const { inviteeId } = req.body;
+    if (!inviteeId) {
+      return res.status(400).json({ success: false, error: 'Missing inviteeId' });
+    }
+
+    const db = loadRefDb();
+    const ref = Object.values(db.referrals).find((r: any) => r.inviteeId === inviteeId);
+    if (!ref) {
+      return res.status(404).json({ success: false, error: 'Referral not found for this invitee' });
+    }
+
+    ref.status = 'cancelled';
+    ref.updatedAt = new Date().toISOString();
+
+    Object.values(db.rewards).forEach((w: any) => {
+      if (w.referralId === ref.referralId) {
+        w.status = 'expired';
+      }
+    });
+
+    saveRefDb(db);
+    res.json({ success: true, message: 'Refund processed, referral cancelled and reward revoked.' });
+  });
+
+  app.get('/api/admin/referrals', (_req, res) => {
+    const db = loadRefDb();
+    res.json({
+      users: Object.values(db.users),
+      referralCodes: Object.values(db.referralCodes),
+      referrals: Object.values(db.referrals),
+      rewards: Object.values(db.rewards),
+    });
+  });
+
+  app.post('/api/admin/run-payouts', (_req, res) => {
+    const db = loadRefDb();
+    const now = Date.now();
+    let processedCount = 0;
+
+    Object.values(db.referrals).forEach((ref: any) => {
+      if (ref.status === 'subscribed' && ref.qualifyAt <= now) {
+        const inviterRewards = Object.values(db.rewards).filter(
+          (w: any) =>
+            w.userId === ref.inviterId &&
+            new Date(w.earnedAt).getFullYear() === new Date().getFullYear()
+        );
+
+        if (inviterRewards.length < 12) {
+          ref.status = 'rewarded';
+          ref.updatedAt = new Date().toISOString();
+
+          const rewardId = 'rew_' + Date.now() + Math.random().toString(36).substring(2, 6);
+          db.rewards[rewardId] = {
+            rewardId,
+            userId: ref.inviterId,
+            referralId: ref.referralId,
+            type: 'free_month',
+            valueDays: 30,
+            status: 'earned',
+            earnedAt: new Date().toISOString(),
+            expiresAt: new Date(now + 365 * 24 * 60 * 60 * 1000).toISOString(),
+          };
+          processedCount++;
+        } else {
+          ref.status = 'qualified';
+          ref.updatedAt = new Date().toISOString();
+        }
+      }
+    });
+
+    saveRefDb(db);
+    res.json({
+      success: true,
+      processedCount,
+      message: `Payout cron executed successfully. ${processedCount} rewards granted.`,
+    });
   });
 
   if (process.env.NODE_ENV !== 'production') {

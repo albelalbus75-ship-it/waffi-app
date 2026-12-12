@@ -23,7 +23,9 @@ import {
   Wallet,
   X,
   AlertCircle,
+  Gift,
 } from 'lucide-react';
+import { App as CapacitorApp } from '@capacitor/app';
 import { shareWaffiApp } from './core/share/shareApp';
 import { AppDestination, Language } from './domain/model/types';
 import { getStrings } from './core/i18n/strings';
@@ -52,6 +54,8 @@ import { BackupScreen } from './feature/backup/BackupScreen';
 import { RemindersModal } from './feature/reminders/RemindersModal';
 import { GlobalSearchModal } from './feature/search/GlobalSearchModal';
 import { WaffiAssistantWidget } from './feature/assistant/WaffiAssistantWidget';
+import { ReferralDashboardModal } from './feature/referral/ReferralDashboardModal';
+import { ReferralScreen } from './feature/referral/ReferralScreen';
 import { APP_VERSION } from './version';
 import {
   AppReleaseInfo,
@@ -140,6 +144,37 @@ const WaffiShell: React.FC = () => {
   const [supportModalOpen, setSupportModalOpen] = useState(false);
   const [assistantOpenRequest, setAssistantOpenRequest] = useState(false);
   const [autoUpdateRelease, setAutoUpdateRelease] = useState<AppReleaseInfo | null>(null);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    const handleBackButton = async () => {
+      if (activeOverlay) {
+        setActiveOverlay(null);
+        return;
+      }
+      if (accountModalState.open) {
+        closeAccountModal();
+        return;
+      }
+      if (transactionModalState.open) {
+        closeTransactionModal();
+        return;
+      }
+      if (activeTab === 'home') {
+        setExitConfirmOpen(true);
+      } else {
+        setActiveTab('home');
+      }
+    };
+
+    const listenerPromise = CapacitorApp.addListener('backButton', () => {
+      void handleBackButton();
+    });
+
+    return () => {
+      listenerPromise.then((l) => l.remove()).catch(() => {});
+    };
+  }, [activeTab, activeOverlay, accountModalState.open, transactionModalState.open]);
 
   useEffect(() => {
     if (!authReady || !activeUser || isLocked) return;
@@ -274,6 +309,8 @@ const WaffiShell: React.FC = () => {
         return <DeveloperContactScreen onBack={() => setActiveTab('home')} />;
       case 'account_statement':
         return <AccountStatementScreen />;
+      case 'referral':
+        return <ReferralScreen />;
       default:
         return <HomeScreen />;
     }
@@ -553,6 +590,20 @@ const WaffiShell: React.FC = () => {
                 </button>
               );
             })}
+
+            {/* Nabd Refer & Earn Button */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('referral')}
+              className={`w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center gap-3 text-xs font-bold cursor-pointer transition-all ${
+                activeTab === 'referral'
+                  ? 'bg-[#0B3D2E] text-white shadow-sm border border-[#C9A227]'
+                  : 'bg-gradient-to-r from-[#0B3D2E] to-[#14533D] text-white shadow-sm border border-[#C9A227]/60 hover:brightness-110'
+              }`}
+            >
+              <Gift className="w-4 h-4 text-[#C9A227]" />
+              <span className="truncate">{isAr ? 'برنامج الإحالة والأرباح' : 'Refer & Earn'}</span>
+            </button>
           </div>
         </nav>
 
@@ -784,6 +835,40 @@ const WaffiShell: React.FC = () => {
         open={activeOverlay === 'search'}
         onClose={() => setActiveOverlay(null)}
       />
+      <ReferralDashboardModal
+        open={activeOverlay === 'referral'}
+        onClose={() => setActiveOverlay(null)}
+      />
+      <AppModal
+        open={exitConfirmOpen}
+        onClose={() => setExitConfirmOpen(false)}
+        title={isAr ? 'تأكيد الخروج' : 'Confirm Exit'}
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            {isAr ? 'هل أنت متأكد من الخروج من التطبيق؟' : 'Are you sure you want to exit the app?'}
+          </p>
+          <div className="flex items-center gap-2.5 pt-2">
+            <AppButton
+              fullWidth
+              variant="danger"
+              onClick={() => {
+                void CapacitorApp.exitApp();
+              }}
+            >
+              {isAr ? 'نعم، خروج' : 'Yes, Exit'}
+            </AppButton>
+            <AppButton
+              fullWidth
+              variant="outline"
+              onClick={() => setExitConfirmOpen(false)}
+            >
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </AppButton>
+          </div>
+        </div>
+      </AppModal>
       <AboutAppModal
         open={activeOverlay === 'about'}
         onClose={() => setActiveOverlay(null)}

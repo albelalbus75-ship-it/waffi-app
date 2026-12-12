@@ -214,7 +214,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
       }
       size="lg"
     >
-      <div className="space-y-5">
+      <div className="max-h-[78vh] overflow-y-auto px-1 pb-16 pb-safe space-y-5">
         {/* Business Name */}
         <div className="space-y-2">
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">

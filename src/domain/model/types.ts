@@ -90,7 +90,8 @@ export type AppDestination =
   | 'backup'
   | 'developer'
   | 'debt_receipt'
-  | 'account_statement';
+  | 'account_statement'
+  | 'referral';
 
 export interface DebtReceipt {
   id: string;

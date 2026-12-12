@@ -87,8 +87,10 @@ export interface LedgerContextValue {
   statementAccountId: string | null;
   openAccountStatement: (accountId: string) => void;
   // Overlay views
-  activeOverlay: null | 'settings' | 'backup' | 'reminders' | 'search' | 'about';
-  setActiveOverlay: (overlay: null | 'settings' | 'backup' | 'reminders' | 'search' | 'about') => void;
+  activeOverlay: null | 'settings' | 'backup' | 'reminders' | 'search' | 'about' | 'referral';
+  setActiveOverlay: (
+    overlay: null | 'settings' | 'backup' | 'reminders' | 'search' | 'about' | 'referral'
+  ) => void;
   // Quick modals
   openAccountModal: (accountId?: string) => void;
   accountModalState: { open: boolean; editAccountId?: string };
@@ -125,7 +127,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [statementAccountId, setStatementAccountId] = useState<string | null>(null);
   const [activeOverlay, setActiveOverlay] = useState<
-    null | 'settings' | 'backup' | 'reminders' | 'search' | 'about'
+    null | 'settings' | 'backup' | 'reminders' | 'search' | 'about' | 'referral'
   >(null);
   const [accountModalState, setAccountModalState] = useState<{
     open: boolean;
