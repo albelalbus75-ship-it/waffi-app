@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Trash2,
   Users,
+  UserPlus,
 } from 'lucide-react';
 import {
   AccountType,
@@ -39,6 +40,7 @@ import {
   StatusChip,
 } from '../../core/designsystem/components';
 import { useLedger } from '../../state/LedgerContext';
+import { QuickCustomerModal } from './QuickCustomerModal';
 
 type SortOption = 'priority' | 'balance' | 'recent' | 'name';
 
@@ -62,6 +64,7 @@ export const AccountsScreen: React.FC = () => {
   const [selectedCurrency, setSelectedCurrency] = useState<'ALL' | Currency>('ALL');
   const [sortBy, setSortBy] = useState<SortOption>('priority');
   const [showArchived, setShowArchived] = useState(false);
+  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [pendingDeleteAccount, setPendingDeleteAccount] = useState<{
     id: string;
@@ -150,9 +153,18 @@ export const AccountsScreen: React.FC = () => {
           </p>
         </div>
 
-        <AppButton icon={<Plus className="w-4 h-4" />} onClick={() => openAccountModal()}>
-          {isAr ? 'إضافة حساب' : 'Add Account'}
-        </AppButton>
+        <div className="flex items-center gap-2">
+          <AppButton
+            variant="outline"
+            icon={<UserPlus className="w-4 h-4 text-[#0B3D2E] dark:text-[#C9A227]" />}
+            onClick={() => setQuickCustomerOpen(true)}
+          >
+            {isAr ? 'إضافة عميل سريع' : 'Quick Customer'}
+          </AppButton>
+          <AppButton icon={<Plus className="w-4 h-4" />} onClick={() => openAccountModal()}>
+            {isAr ? 'إضافة حساب' : 'Add Account'}
+          </AppButton>
+        </div>
       </div>
 
       {/* Search + Currency + Sort Bar */}
@@ -519,6 +531,11 @@ export const AccountsScreen: React.FC = () => {
           </div>
         </div>
       </AppModal>
+
+      <QuickCustomerModal
+        open={quickCustomerOpen}
+        onClose={() => setQuickCustomerOpen(false)}
+      />
     </div>
   );
 };

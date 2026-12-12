@@ -434,6 +434,26 @@ const WaffiShell: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setSideMenuOpen(false);
+                      setActiveTab('referral');
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition-colors cursor-pointer ${
+                      activeTab === 'referral'
+                        ? 'bg-[#0B3D2E] text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Gift
+                      className={`w-4 h-4 ${
+                        activeTab === 'referral' ? 'text-[#C9A227]' : 'text-[#0B3D2E] dark:text-[#C9A227]'
+                      }`}
+                    />
+                    <span>{isAr ? 'برنامج الإحالة والأرباح' : 'Refer & Earn'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSideMenuOpen(false);
                       setActiveTab('developer');
                     }}
                     className={`w-full px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition-colors cursor-pointer ${
@@ -590,20 +610,6 @@ const WaffiShell: React.FC = () => {
                 </button>
               );
             })}
-
-            {/* Nabd Refer & Earn Button */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('referral')}
-              className={`w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center gap-3 text-xs font-bold cursor-pointer transition-all ${
-                activeTab === 'referral'
-                  ? 'bg-[#0B3D2E] text-white shadow-sm border border-[#C9A227]'
-                  : 'bg-gradient-to-r from-[#0B3D2E] to-[#14533D] text-white shadow-sm border border-[#C9A227]/60 hover:brightness-110'
-              }`}
-            >
-              <Gift className="w-4 h-4 text-[#C9A227]" />
-              <span className="truncate">{isAr ? 'برنامج الإحالة والأرباح' : 'Refer & Earn'}</span>
-            </button>
           </div>
         </nav>
 
