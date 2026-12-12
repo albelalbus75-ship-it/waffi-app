@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -70,6 +71,9 @@ jobs:
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
+          fi
+          if [ -f "google-services.json" ]; then
+            cp google-services.json android/app/google-services.json
           fi
           npx cap sync android
           cd android
